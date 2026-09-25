@@ -1,0 +1,163 @@
+"""
+AgriMind AI — Hybrid Pesticide & Treatment Recommendation Engine
+Matches crop pathogens with CIBRC-registered remedies, calculates sprayer tank dosages,
+evaluates growth-stage restrictions, and enforces banned chemical guardrails.
+"""
+
+import sys
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+
+from app.ml.treatment_advisor.database import (
+    APPROVED_PESTICIDES, ORGANIC_REMEDIES, BANNED_CHEMICALS
+)
+
+
+class TreatmentAdvisor:
+    """Hybrid rule-based agronomic treatment engine with safety guardrails."""
+
+    def __init__(self):
+        self.pesticides = APPROVED_PESTICIDES
+        self.organic = ORGANIC_REMEDIES
+        self.banned = BANNED_CHEMICALS
+
+    def check_chemical_safety(self, chemical_name: str) -> dict:
+        """Evaluate whether a chemical is banned or restricted under national regulations."""
+        chem_clean = chemical_name.lower().strip()
+
+        for key, info in self.banned.items():
+            if key in chem_clean or chem_clean in key:
+                return {
+                    "is_banned": True,
+                    "chemical": info["chemical"],
+                    "status": info["status"],
+                    "reason": info["reason"],
+                    "hazard_category": info["hazard_category"],
+                    "warning_message": (
+                        f"🚨 BANNED SUBSTANCE ALERT: {info['chemical']} is {info['status']}. "
+                        f"Hazard: {info['reason']}. AgriMind AI strictly prohibits its use. "
+                        "Please choose a recommended certified bio-friendly alternative."
+                    )
+                }
+
+        # Check if chemical is among registered approved substances
+        matched_approved = [
+            p for p in self.pesticides
+            if chem_clean in p["name"].lower() or chem_clean in p["active_ingredient"].lower()
+        ]
+        if matched_approved:
+            p = matched_approved[0]
+            return {
+                "is_banned": False,
+                "chemical": p["name"],
+                "status": "Approved by CIBRC",
+                "type": p["type"],
+                "approved": True
+            }
+
+        return {
+            "is_banned": False,
+            "chemical": chemical_name,
+            "status": "Unlisted / General Agricultural Substance",
+            "approved": False
+        }
+
+    def recommend_treatment(
+        self,
+        crop: str,
+        disease_or_pest: str,
+        growth_stage: str = "Vegetative",
+        tank_capacity_litres: float = 15.0
+    ) -> dict:
+        """
+        Generate comprehensive, verified chemical and organic prescription for a crop disease.
+        """
+        crop_clean = crop.lower().strip()
+        disease_clean = disease_or_pest.lower().strip()
+        stage_clean = growth_stage.lower().strip()
+
+        # 1. Match Chemical Pesticide
+        matched_pesticides = []
+        for p in self.pesticides:
+            # Check crop match
+            crop_match = any(crop_clean in c.lower() or c.lower() in crop_clean for c in p["target_crops"])
+            # Check disease match
+            disease_match = any(
+                disease_clean in d.lower() or d.lower() in disease_clean
+                for d in p["target_diseases"]
+            )
+            if disease_match:
+                score = 2 if crop_match else 1
+                matched_pesticides.append((score, p))
+
+        # Sort by score descending (crop-specific match first)
+        matched_pesticides.sort(key=lambda x: x[0], reverse=True)
+        primary_chemical = matched_pesticides[0][1] if matched_pesticides else self.pesticides[0]
+
+        # 2. Match Organic Alternative
+        matched_organic = []
+        for org in self.organic:
+            if any(disease_clean in d.lower() or d.lower() in disease_clean for d in org["target_diseases"]):
+                matched_organic.append(org)
+
+        primary_organic = matched_organic[0] if matched_organic else self.organic[0]
+
+        # 3. Dosage Calculations for Farmer's Tank Size
+        unit = "ml" if "SC" in primary_chemical["name"] or "EC" in primary_chemical["name"] or "SL" in primary_chemical["name"] else "grams"
+        tank_dosage = round(primary_chemical["dosage_per_litre_gm"] * tank_capacity_litres, 1)
+
+        # 4. Stage-specific Agronomic Guardrails
+        safety_alerts = []
+        phi_days = primary_chemical["pre_harvest_interval_days"]
+
+        if "flower" in stage_clean:
+            safety_alerts.append(
+                "🐝 FLOWERING STAGE WARNING: Active pollinators and bees present. "
+                "Do not spray during morning/daylight hours. Apply strictly after sunset or switch to organic bio-control."
+            )
+        if "harvest" in stage_clean or "mature" in stage_clean:
+            if phi_days > 5:
+                safety_alerts.append(
+                    f"⚠️ PRE-HARVEST ALERT: Crop is near harvest. This chemical carries a {phi_days}-day Pre-Harvest Interval (PHI). "
+                    "Do NOT harvest produce before this waiting period expires to ensure zero toxic chemical residue."
+                )
+
+        return {
+            "crop": crop,
+            "disease": disease_or_pest,
+            "growth_stage": growth_stage,
+            "tank_capacity_litres": tank_capacity_litres,
+            "chemical_remedy": {
+                "name": primary_chemical["name"],
+                "active_ingredient": primary_chemical["active_ingredient"],
+                "type": primary_chemical["type"],
+                "frac_code": primary_chemical["frac_code"],
+                "dosage_per_litre": f"{primary_chemical['dosage_per_litre_gm']} {unit}/litre",
+                "dosage_per_acre": f"{primary_chemical['dosage_per_acre_gm']} {unit}/acre",
+                "tank_dosage_amount": tank_dosage,
+                "tank_dosage_unit": unit,
+                "tank_dosage_text": f"{tank_dosage} {unit} for a {tank_capacity_litres}-litre spray tank",
+                "pre_harvest_interval_days": phi_days,
+                "bee_toxicity": primary_chemical["bee_toxicity"],
+                "precautions": primary_chemical["precautions"],
+                "government_approved": True
+            },
+            "organic_remedy": {
+                "name": primary_organic["name"],
+                "type": primary_organic["type"],
+                "dosage": primary_organic["dosage_per_litre"],
+                "safety_category": primary_organic["safety_category"],
+                "benefits": primary_organic["benefits"],
+                "pre_harvest_interval_days": primary_organic["safety_interval_days"]
+            },
+            "safety_alerts": safety_alerts,
+            "general_ppe": [
+                "Wear protective eye goggles, face mask, and rubber gloves during chemical dilution.",
+                "Spray along the direction of the wind — never spray against wind drift.",
+                "Triple-rinse and puncture empty pesticide containers before safe disposal."
+            ]
+        }
+
+
+# Singleton instance
+treatment_advisor = TreatmentAdvisor()

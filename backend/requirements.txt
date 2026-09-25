@@ -1,0 +1,31 @@
+# ─── AgriMind AI Backend Dependencies ─────────────────────────────────────────
+
+# Web Framework
+fastapi==0.115.12
+uvicorn[standard]==0.34.3
+
+# Database
+sqlalchemy==2.0.41
+
+# Authentication
+bcrypt==4.3.0
+PyJWT==2.10.1
+
+# Validation
+pydantic[email]==2.11.3
+
+# File handling
+python-multipart==0.0.20
+Pillow==11.2.1
+
+# ML / Data Science (will be used progressively)
+# Note: Python 3.14 requires latest/pre-release versions
+numpy>=2.2.0
+pandas>=2.2.0
+scikit-learn>=1.6.0
+
+# HTTP requests (for weather/market APIs)
+httpx==0.28.1
+
+# Utilities
+python-dotenv==1.1.0

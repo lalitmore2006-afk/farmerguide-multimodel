@@ -1,0 +1,286 @@
+import React, { useState, useEffect } from 'react';
+import api from '../services/api';
+import { useFarmStore } from '../store/useFarmStore';
+import toast from 'react-hot-toast';
+import { 
+  FiCalendar, FiCheckCircle, FiClock, FiAlertTriangle, 
+  FiDroplet, FiZap, FiInfo, FiLayers, FiMapPin, FiChevronRight 
+} from 'react-icons/fi';
+import { RiSeedlingLine, RiPlantLine, RiMedicineBottleLine } from 'react-icons/ri';
+
+export const GrowthGuide = () => {
+  const { activeFarm } = useFarmStore();
+
+  const [crop, setCrop] = useState('tomato');
+  // Default sowing date: 25 days ago to demonstrate active vegetative stage
+  const defaultDate = new Date(Date.now() - 25 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+  const [sowingDate, setSowingDate] = useState(defaultDate);
+  const [loading, setLoading] = useState(false);
+  const [schedule, setSchedule] = useState(null);
+  const [selectedStageIndex, setSelectedStageIndex] = useState(0);
+
+  const fetchSchedule = async (selectedCrop, selectedDate) => {
+    setLoading(true);
+    try {
+      const res = await api.post('/growth-guide/schedule', {
+        crop: selectedCrop || crop,
+        sowing_date: selectedDate || sowingDate,
+      });
+      setSchedule(res.data);
+      // Auto-select active stage index
+      const activeIdx = res.data.stages.findIndex(s => s.is_current);
+      setSelectedStageIndex(activeIdx >= 0 ? activeIdx : 0);
+    } catch (err) {
+      toast.error('Failed to load crop growth schedule');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchSchedule(crop, sowingDate);
+  }, []);
+
+  const handleCropChange = (e) => {
+    const newCrop = e.target.value;
+    setCrop(newCrop);
+    fetchSchedule(newCrop, sowingDate);
+  };
+
+  const handleDateChange = (e) => {
+    const newDate = e.target.value;
+    setSowingDate(newDate);
+    fetchSchedule(crop, newDate);
+  };
+
+  const activeStage = schedule?.stages?.[selectedStageIndex];
+
+  return (
+    <div className="page-content" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
+      {/* Header */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+            <span className="badge badge-success">Decision Model 4 Active</span>
+            <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>
+              ICAR Package of Practices • Personalized Farm Activity Calendar
+            </span>
+          </div>
+          <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 800, marginTop: 'var(--space-1)' }}>
+            Crop Growth Guide & Stage-Wise POP Calendar
+          </h1>
+          <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', marginTop: '4px' }}>
+            Verified agronomic steps, irrigation schedules, fertilizer splits, and pest vigilance mapped to your sowing date.
+          </p>
+        </div>
+
+        {/* Quick Sowing Inputs */}
+        <div style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'center', flexWrap: 'wrap' }}>
+          <div className="input-group" style={{ minWidth: '160px' }}>
+            <label className="input-label" htmlFor="crop-select" style={{ fontSize: 'var(--text-xs)' }}>Selected Crop</label>
+            <select
+              id="crop-select"
+              className="input input-sm"
+              value={crop}
+              onChange={handleCropChange}
+            >
+              <option value="tomato">Tomato (Hybrid)</option>
+              <option value="potato">Potato (Tuber)</option>
+              <option value="rice">Rice (Paddy)</option>
+            </select>
+          </div>
+
+          <div className="input-group" style={{ minWidth: '160px' }}>
+            <label className="input-label" htmlFor="sowing-date" style={{ fontSize: 'var(--text-xs)' }}>Sowing / Planting Date</label>
+            <input
+              id="sowing-date"
+              type="date"
+              className="input input-sm"
+              value={sowingDate}
+              onChange={handleDateChange}
+            />
+          </div>
+        </div>
+      </div>
+
+      {schedule && (
+        <>
+          {/* Current Status Overview Card */}
+          <div className="card card-glass animate-fade-in-down" style={{
+            background: 'linear-gradient(135deg, rgba(34, 197, 94, 0.12) 0%, rgba(56, 189, 248, 0.08) 100%)',
+            border: '1px solid rgba(34, 197, 94, 0.25)',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 'var(--space-4)',
+          }}>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 'var(--space-1)' }}>
+                <span className="badge badge-success">Day {schedule.days_elapsed} Since Sowing</span>
+                <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>
+                  Current Active Stage: <strong>Stage {schedule.current_stage?.stage_number}</strong>
+                </span>
+              </div>
+              <h2 style={{ fontSize: 'var(--text-2xl)', fontWeight: 800, color: 'var(--text-primary)' }}>
+                {schedule.current_stage?.stage_name}
+              </h2>
+              <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                Window: <strong>{new Date(schedule.current_stage?.target_start_date).toLocaleDateString()}</strong> to <strong>{new Date(schedule.current_stage?.target_end_date).toLocaleDateString()}</strong> ({schedule.current_stage?.duration_text})
+              </p>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)', fontSize: 'var(--text-xs)' }}>
+              <div>
+                <span style={{ color: 'var(--text-tertiary)' }}>Seed Rate:</span>
+                <div style={{ fontWeight: 600 }}>{schedule.seed_rate}</div>
+              </div>
+              <div>
+                <span style={{ color: 'var(--text-tertiary)' }}>Spacing:</span>
+                <div style={{ fontWeight: 600 }}>{schedule.spacing}</div>
+              </div>
+              <div style={{ gridColumn: 'span 2' }}>
+                <span style={{ color: 'var(--text-tertiary)' }}>Top Varieties:</span>
+                <div style={{ fontWeight: 600 }}>{schedule.recommended_varieties?.join(', ')}</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Interactive Visual Stepper Timeline */}
+          <div className="card" style={{ padding: 'var(--space-4)' }}>
+            <div style={{ fontSize: 'var(--text-xs)', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', marginBottom: 'var(--space-3)' }}>
+              Crop Phenology Stages Timeline (Click a stage to inspect agronomic tasks)
+            </div>
+
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: `repeat(${schedule.stages.length}, 1fr)`,
+              gap: 'var(--space-2)',
+              overflowX: 'auto',
+            }}>
+              {schedule.stages.map((stg, idx) => {
+                const isSelected = idx === selectedStageIndex;
+                const isCurrent = stg.is_current;
+                const isCompleted = stg.status === 'completed';
+
+                return (
+                  <button
+                    key={stg.stage_number}
+                    onClick={() => setSelectedStageIndex(idx)}
+                    style={{
+                      padding: 'var(--space-3)',
+                      borderRadius: 'var(--radius-lg)',
+                      border: isSelected ? '2px solid var(--primary-500)' : isCurrent ? '2px dashed var(--accent-500)' : '1px solid var(--border-primary)',
+                      backgroundColor: isSelected ? 'var(--bg-card-hover)' : isCompleted ? 'rgba(34, 197, 94, 0.05)' : 'var(--bg-tertiary)',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 'var(--space-1)',
+                      transition: 'all var(--transition-fast)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{
+                        width: '24px',
+                        height: '24px',
+                        borderRadius: '50%',
+                        backgroundColor: isCompleted ? 'var(--primary-500)' : isCurrent ? 'var(--accent-500)' : 'var(--bg-secondary)',
+                        color: isCompleted || isCurrent ? '#fff' : 'var(--text-tertiary)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: '0.75rem',
+                        fontWeight: 700,
+                      }}>
+                        {isCompleted ? <FiCheckCircle /> : stg.stage_number}
+                      </span>
+                      {isCurrent && (
+                        <span className="badge badge-warning" style={{ fontSize: '0.65rem' }}>Active</span>
+                      )}
+                    </div>
+
+                    <div style={{
+                      fontWeight: 700,
+                      fontSize: 'var(--text-xs)',
+                      color: isSelected ? 'var(--primary-500)' : 'var(--text-primary)',
+                      lineHeight: 1.3,
+                      marginTop: '4px'
+                    }}>
+                      {stg.stage_name}
+                    </div>
+
+                    <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>
+                      {new Date(stg.target_start_date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} - {new Date(stg.target_end_date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Detailed Stage Action Cards */}
+          {activeStage && (
+            <div className="animate-fade-in" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 'var(--space-4)' }}>
+              {/* Field Activities Checklist */}
+              <div className="card">
+                <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 'var(--space-3)' }}>
+                  <RiPlantLine style={{ color: 'var(--primary-500)' }} />
+                  Key Field Operations & Activities
+                </h3>
+                <ul style={{ paddingLeft: 'var(--space-4)', display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', fontSize: 'var(--text-sm)', color: 'var(--text-secondary)' }}>
+                  {activeStage.key_activities.map((act, i) => (
+                    <li key={i} style={{ lineHeight: 1.5 }}>{act}</li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Irrigation & Water Management */}
+              <div className="card">
+                <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 'var(--space-3)' }}>
+                  <FiDroplet style={{ color: '#38bdf8' }} />
+                  Irrigation & Water Management
+                </h3>
+                <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+                  {activeStage.irrigation_guidelines}
+                </p>
+              </div>
+
+              {/* Fertilizer & Nutrient Split */}
+              <div className="card">
+                <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 'var(--space-3)' }}>
+                  <FiZap style={{ color: 'var(--accent-500)' }} />
+                  Fertilizer & Nutritional Management
+                </h3>
+                <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+                  {activeStage.fertilizer_plan}
+                </p>
+              </div>
+
+              {/* Pest & Pathogen Vigilance */}
+              <div className="card">
+                <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 'var(--space-3)' }}>
+                  <RiMedicineBottleLine style={{ color: 'var(--danger-500)' }} />
+                  Pest & Disease Vigilance
+                </h3>
+                <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+                  {activeStage.pest_vigilance}
+                </p>
+              </div>
+
+              {/* Common Mistakes to Avoid */}
+              <div className="card" style={{ gridColumn: 'span 2', backgroundColor: 'rgba(239, 68, 68, 0.05)', border: '1px solid rgba(239, 68, 68, 0.2)' }}>
+                <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 700, color: 'var(--danger-500)', display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 'var(--space-2)' }}>
+                  <FiAlertTriangle /> Critical Common Mistakes to Avoid in this Stage
+                </h3>
+                <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-primary)', lineHeight: 1.6 }}>
+                  {activeStage.common_mistakes_to_avoid}
+                </p>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+};

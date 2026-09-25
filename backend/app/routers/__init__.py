@@ -1,0 +1,8 @@
+from app.routers.auth import router as auth_router
+from app.routers.farm import router as farm_router
+from app.routers.chat import router as chat_router
+from app.routers.disease import router as disease_router
+from app.routers.crop import router as crop_router
+from app.routers.treatment import router as treatment_router
+from app.routers.growth_guide import router as growth_guide_router
+from app.routers.soil_advisory import router as soil_advisory_router
