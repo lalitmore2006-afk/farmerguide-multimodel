@@ -62,3 +62,7 @@ backend/app/ml/disease_detection/weights/
 # ==============================
 
 .claude/settings.local.json
+
+# Local SQLite database (user data) — never commit
+backend/agrimind.db
+backend/*.db-journal

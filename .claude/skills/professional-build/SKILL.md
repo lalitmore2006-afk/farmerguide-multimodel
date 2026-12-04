@@ -25,7 +25,7 @@ Deliver the requested change correctly, safely and verifiably, while using no mo
 7. **Review.** Read the full diff yourself. For Complex tasks, the `code-reviewer` agent does this independently.
 8. **Correct.** Fix every confirmed Blocker or Major finding, then re-run the affected checks.
 9. **Verify.** Check every acceptance criterion against the evidence.
-10. **Document.** Update docs only where behavior or commands changed. `project_status.md` §9 asks that fixes and test results be recorded there.
+10. **Document.** Update docs only where behavior or commands changed. Record fixes and test results in the progress record, `project_status.md` §10.
 
 ## Verification criteria
 - Every acceptance criterion is met, with evidence (a command output or a `file:line`).
@@ -39,10 +39,11 @@ Deliver the requested change correctly, safely and verifiably, while using no mo
 
 ## Final report
 ```
-## Summary            — what changed and why (2–4 lines)
-## Acceptance criteria — ✅/❌ per criterion with evidence
-## Files changed      — path: purpose
-## Verification       — command → result
-## Decisions          — key technical choices, in plain language
-## Limitations / follow-ups / unverified items
+### Task                    — the objective (1–2 lines)
+### Implementation          — what changed and why, with key decisions and trade-offs
+### Modified files          — path: purpose
+### Verification            — command → real result; ✅/❌ per acceptance criterion with evidence
+### Issues and limitations  — errors, assumptions, risks, unverified items
+### Final status            — completed / partially completed / blocked
+### Next action             — next meaningful step
 ```

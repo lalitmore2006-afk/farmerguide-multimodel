@@ -17,8 +17,11 @@ Weather and mandi-price features are placeholders only (`FeaturePlaceholder.jsx`
 **Standing directive** (updated by the user on 2026-12-04, replacing the old "no new features" rule in `project_status.md` §9):
 - Treat this as a professional, production-grade product. Where something is missing or mismatched, add or fix it properly, not only the known gaps.
 - Everything must be **free**: free-tier APIs and open data only. Never enable a paid service without the user's explicit approval.
-- Never produce fake or random model outputs or invented agronomic data.
-- Protect the user's existing data (`backend/agrimind.db`), and keep secrets out of git.
+- Never produce fake or random model outputs or invented agronomic data. That includes chemical doses, market prices, document citations, government scheme details and model metrics.
+- Ground agricultural advice in the validated engines or in cited, authoritative sources. Farmer safety, factual accuracy and usability in English, Hindi and Marathi come first.
+- Protect the user's existing data (`backend/agrimind.db`, untracked since Phase 2), and keep secrets out of git.
+- Preserve the API contracts in `architecture.md`. Change one only together with all of its listed files.
+- **Progress record:** `project_status.md` §10, the change log covering phases, decisions, test results, limitations and next steps. Read it when resuming, and update it at the end of each phase.
 - Work in structured phases, each tested and independently reviewed before the next. Still ask before schema changes, deleting or untracking files, major architecture changes and new dependencies.
 
 ## Stack
@@ -93,7 +96,7 @@ Choose the tier by complexity. Don't invoke every subagent for every task: each 
 | Diagnose a failure | `/deep-debug`; `/deep-audit` for a codebase-wide inspection |
 | Performance | `performance-engineer` or `/optimize-performance`, only for a concrete, measurable concern |
 | Verify | `/verify-work` |
-| Document | `/documentation`; record fixes and test results in `project_status.md` §9 |
+| Document | `/documentation`; record fixes and test results in `project_status.md` §10 |
 
 - Only the user can start `/professional-build` (this whole flow) and `/production-ready` (a deployment go/no-go check), because both set `disable-model-invocation: true`. For complex tasks, follow the `professional-build` procedure yourself; its report format meets the global reporting rule.
 - The audit and review skills and agents are read-only.
@@ -104,7 +107,7 @@ Choose the tier by complexity. Don't invoke every subagent for every task: each 
 - **Frontend:** `npm run build`.
 - **API and integration:** exercise changed endpoints with `TestClient` tests, or with a running server (`--env-file .env`) and `/docs`. Check the cross-layer contracts in `architecture.md`.
 - **Database:**
-  - Tests write to the tracked `backend/agrimind.db` and to `uploads/`; say so in the report.
+  - Tests use a throwaway DB and upload folder (`testing_env.py`); `backend/agrimind.db` is untouched.
   - There are no migrations, so a schema change needs a plan for the existing DB and the user's approval.
 - **Paid calls:** real Gemini or OpenAI requests are billed to the user's keys.
   - Tests must mock `httpx`, as `test_llm_orchestrator.py` does.
@@ -112,14 +115,14 @@ Choose the tier by complexity. Don't invoke every subagent for every task: each 
   - Ask before making any live LLM call.
 
 ## Files that need care
-- `backend/agrimind.db`: a **tracked** SQLite file. Tests and the dev server write to it. There are no migrations; `create_all` never alters existing tables.
+- `backend/agrimind.db`: the local SQLite file with real user data, **gitignored** (untracked in Phase 2). The dev server writes to it; tests do not. There are no migrations; `create_all` never alters existing tables.
 - `backend/app/ml/disease_detection/weights/plantvillage_vit/`: a 343 MB ViT checkpoint, currently untracked. Don't move or rename it; if it is missing, the code downloads the model from the Hugging Face Hub.
 - `backend/trained_models/**`: binary model files. Regenerate them with the `ml_training/` scripts; never hand-edit them.
 - `backend/.env`: real secrets, gitignored. Never read it into output or commit it. `.env.example` is the template.
 - Contract files: `thinking_engine.py` ↔ `chat.py` ↔ `ChatPage.jsx`, and `disease_detection/model.py` ↔ `disease.py` ↔ `DiseaseDetection.jsx`. Change each group together (see `architecture.md`).
 
 ## Project documents
-- `project_status.md`: the handover spec. Its §9 asks that fixes and test results be recorded there.
+- `project_status.md`: the handover spec. Its §10 change log is the progress record.
 - `AgriMind_AI_Complete_Technical_Audit.md`: a weaknesses audit prepared for a viva.
 
 Both are **partly out of date**. Examples:

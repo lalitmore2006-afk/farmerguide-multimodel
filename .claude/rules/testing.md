@@ -26,4 +26,4 @@ All test files live directly in `backend/` and must be run from there with the v
 - Chat tests exercise the no-LLM path unless they mock `httpx` and pin `llm_service.providers_in_order`, as `test_chat_agent.py` does.
 
 ## Reporting
-State which files were run and the exact pass/fail output. `project_status.md` §9 asks that test results be recorded there.
+State which files were run and the exact pass/fail output. Record the results in `project_status.md` §10.
