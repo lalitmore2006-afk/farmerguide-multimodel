@@ -12,6 +12,7 @@ from app.schemas import (
     ChatMessageCreate, ChatMessageResponse, ChatSessionResponse, MessageResponse
 )
 from app.utils.auth import get_current_user
+from app.utils.rate_limit import chat_limiter, enforce
 from app.ml.orchestrator import orchestrator
 
 router = APIRouter(prefix="/chat", tags=["AI Chatbot"])
@@ -87,6 +88,7 @@ def send_message(
     held while it runs: the context is copied into plain values and the user message is committed
     first (it stays saved if the orchestrator fails); the reply is stored in a second, short transaction.
     """
+    enforce(chat_limiter, current_user.id, "You are sending messages too quickly. Please wait a minute and try again.")
     # Only plain values cross the commit below: a commit expires every ORM object
     # (expire_on_commit), and reading an expired attribute would silently reopen a transaction.
     user_id = current_user.id

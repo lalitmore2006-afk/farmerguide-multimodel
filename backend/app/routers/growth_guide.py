@@ -7,15 +7,19 @@ and personalized farm activity schedules.
 import logging
 from datetime import date
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from app.ml.growth_guide import CROP_GROWTH_GUIDES, get_growth_schedule, today_in_india
 from app.ml.orchestrator.agent_tools import resolve_guide_crop
+from app.utils.auth import get_current_user
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/growth-guide", tags=["Crop Growth Guide (POP)"])
+# Every endpoint requires a signed-in user.
+router = APIRouter(
+    prefix="/growth-guide", tags=["Crop Growth Guide (POP)"], dependencies=[Depends(get_current_user)]
+)
 
 
 class ScheduleRequest(BaseModel):

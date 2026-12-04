@@ -26,7 +26,8 @@ paths:
 
 ## Data & state
 - All HTTP calls go through the default export of `src/services/api.js`, an Axios instance with base URL `/api/v1`. Use relative paths such as `api.post('/crop/recommend', ...)`, never absolute backend URLs.
-  - In development, Vite proxies `/api` and `/uploads` to `127.0.0.1:8000` (`vite.config.js`). No production API URL is configured.
+  - In development, Vite proxies `/api` to `127.0.0.1:8000` (`vite.config.js`). No production API URL is configured.
+  - Stored scan images (`image_url` = `/uploads/<uuid>.<ext>`) are private: render them with `components/AuthImage.jsx`, which fetches `/disease/images/<name>` with the token and shows an object URL. A plain `<img src="/uploads/…">` no longer works.
 - Global state uses Zustand stores in `src/store/`:
   - `useAuthStore`: user, token, login, register and logout. It is backed by `localStorage`.
   - `useFarmStore`: the user's farms.

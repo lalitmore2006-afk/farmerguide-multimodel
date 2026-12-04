@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../services/api';
 import { getErrorMessage } from '../services/errors';
+import { AuthImage } from '../components/AuthImage';
 import { useFarmStore } from '../store/useFarmStore';
 import toast from 'react-hot-toast';
 import { 
@@ -14,6 +15,10 @@ export const DiseaseDetection = () => {
 
   const [selectedFile, setSelectedFile] = useState(null);
   const [preview, setPreview] = useState(null);
+  // Release the previous preview's object URL when it is replaced, and on leaving the page.
+  useEffect(() => () => {
+    if (preview) URL.revokeObjectURL(preview);
+  }, [preview]);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
   const [history, setHistory] = useState([]);
@@ -570,7 +575,7 @@ export const DiseaseDetection = () => {
                   alignItems: 'center',
                 }}
               >
-                <img
+                <AuthImage
                   src={scan.image_url}
                   alt={scan.disease}
                   style={{

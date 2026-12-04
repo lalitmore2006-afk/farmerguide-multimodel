@@ -95,7 +95,7 @@ def recommend_from_farm(
     )
 
 
-@router.get("/catalog")
+@router.get("/catalog", dependencies=[Depends(get_current_user)])
 def get_crop_catalog():
     """Retrieve all 22 agronomic crops supported by the recommendation system."""
     return {
@@ -104,7 +104,7 @@ def get_crop_catalog():
     }
 
 
-@router.get("/profitability/{crop_key}")
+@router.get("/profitability/{crop_key}", dependencies=[Depends(get_current_user)])
 def get_crop_profitability(
     crop_key: str,
     area_acres: float = Query(1.0, ge=0.1, le=1000.0)

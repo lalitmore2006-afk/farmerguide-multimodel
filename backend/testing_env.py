@@ -70,6 +70,10 @@ os.environ["UPLOAD_DIR"] = str(TEST_UPLOAD_DIR)
 os.environ["GROQ_API_KEY"] = ""
 os.environ["GEMINI_API_KEY"] = ""
 os.environ["OPENAI_API_KEY"] = ""
+# The whole suite signs in from one TestClient address, so the production limits would trip. The
+# limiter itself is tested with low limits in test_security.py.
+for _limit in ("RATE_LIMIT_LOGIN", "RATE_LIMIT_LOGIN_IP", "RATE_LIMIT_REGISTER", "RATE_LIMIT_CHAT", "RATE_LIMIT_DISEASE"):
+    os.environ[_limit] = "100000/60"
 
 
 TEST_FARMER = {
@@ -101,3 +105,15 @@ def verify_isolation() -> None:
         raise RuntimeError("Tests are bound to the real uploads/ folder; refusing to run.")
     if config.GROQ_API_KEY or config.GEMINI_API_KEY or config.OPENAI_API_KEY:
         raise RuntimeError("An LLM API key is set inside the test process; refusing to run.")
+
+
+def auth_headers(client) -> dict:
+    """Sign in as the shared test farmer (registering it if needed) and return Bearer headers."""
+    from app.database import init_db  # imported here: this module must load before any app module
+
+    init_db()  # idempotent; a TestClient used without `with` never runs the startup that creates tables
+    ensure_test_farmer(client)
+    res = client.post("/api/v1/auth/login", json={"email": TEST_FARMER["email"], "password": TEST_FARMER["password"]})
+    if res.status_code != 200:
+        raise RuntimeError(f"Could not sign in the test farmer: {res.status_code} {res.text}")
+    return {"Authorization": f"Bearer {res.json()['access_token']}"}

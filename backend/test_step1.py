@@ -18,6 +18,8 @@ from app.ml.disease_detection import detector, DISEASE_CLASSES, DISEASE_METADATA
 
 init_db()
 client = TestClient(app)
+# Every API route except register/login requires a signed-in user.
+client.headers.update(testing_env.auth_headers(client))
 
 
 def create_test_leaf_image() -> bytes:

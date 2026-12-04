@@ -15,12 +15,14 @@ if sys.platform == "win32":
     except AttributeError:
         pass
 
-import testing_env  # noqa: F401  (must precede app imports: throwaway DB, no LLM keys)
+import testing_env  # must precede app imports: throwaway DB, no LLM keys
 from app.main import app
 from app.ml.soil_advisory.database import SOIL_BENCHMARKS
 from app.ml.soil_advisory.engine import evaluate_soil_health, calculate_fertilizer_advisory
 
 client = TestClient(app)
+# Every API route except register/login requires a signed-in user.
+client.headers.update(testing_env.auth_headers(client))
 
 
 class TestStep5SoilAdvisory(unittest.TestCase):

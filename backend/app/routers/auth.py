@@ -3,7 +3,8 @@ AgriMind AI — Authentication Router
 Handles user registration, login, profile retrieval and updates.
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -12,15 +13,19 @@ from app.schemas import (
     UserRegister, UserLogin, Token, UserResponse, UserUpdate
 )
 from app.utils.auth import (
-    hash_password, verify_password, create_access_token, get_current_user
+    burn_password_check, hash_password, verify_password, create_access_token, get_current_user
 )
+from app.utils.rate_limit import client_ip, enforce, login_ip_limiter, login_limiter, register_limiter
+
+TOO_MANY_ATTEMPTS = "Too many attempts. Please wait a few minutes and try again."
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
 @router.post("/register", response_model=Token, status_code=status.HTTP_201_CREATED)
-def register(data: UserRegister, db: Session = Depends(get_db)):
+def register(data: UserRegister, request: Request, db: Session = Depends(get_db)):
     """Register a new user account."""
+    enforce(register_limiter, client_ip(request), TOO_MANY_ATTEMPTS)
     # Check if email already exists
     existing = db.query(User).filter(User.email == data.email).first()
     if existing:
@@ -48,7 +53,15 @@ def register(data: UserRegister, db: Session = Depends(get_db)):
         language_pref=data.language_pref,
     )
     db.add(user)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # A concurrent registration took the email or phone after the checks above.
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email or phone number already exists"
+        ) from None
     db.refresh(user)
 
     # Generate token
@@ -61,9 +74,14 @@ def register(data: UserRegister, db: Session = Depends(get_db)):
 
 
 @router.post("/login", response_model=Token)
-def login(data: UserLogin, db: Session = Depends(get_db)):
+def login(data: UserLogin, request: Request, db: Session = Depends(get_db)):
     """Authenticate and return a JWT token."""
+    ip = client_ip(request)
+    enforce(login_ip_limiter, ip, TOO_MANY_ATTEMPTS)
+    enforce(login_limiter, f"{ip}|{data.email.lower()}", TOO_MANY_ATTEMPTS)
     user = db.query(User).filter(User.email == data.email).first()
+    if user is None:
+        burn_password_check(data.password)
     if not user or not verify_password(data.password, user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -97,9 +115,23 @@ def update_profile(
 ):
     """Update the current user's profile."""
     update_data = data.model_dump(exclude_unset=True)
+    new_phone = update_data.get("phone")
+    if new_phone and new_phone != current_user.phone:
+        taken = db.query(User).filter(User.phone == new_phone, User.id != current_user.id).first()
+        if taken:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="An account with this phone number already exists"
+            )
     for key, value in update_data.items():
         setattr(current_user, key, value)
-    
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this phone number already exists"
+        ) from None
     db.refresh(current_user)
     return UserResponse.model_validate(current_user)

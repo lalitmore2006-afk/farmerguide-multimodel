@@ -4,6 +4,7 @@ Centralized settings using environment variables with sensible defaults.
 """
 
 import os
+import secrets
 from pathlib import Path
 
 # ─── Base Paths ───────────────────────────────────────────────────────────────
@@ -26,9 +27,42 @@ DATABASE_URL = os.getenv(
 )
 
 # ─── JWT Authentication ──────────────────────────────────────────────────────
-SECRET_KEY = os.getenv("SECRET_KEY", "agrimind-ai-dev-secret-key-change-in-production")
+# The JWT signing key. The old hardcoded development default is public (it was in this file), so it is
+# never used: a missing, known-default or short key is replaced by a random per-process key. Tokens then
+# stop working when the server restarts (users sign in again), and startup prints a warning.
+_KNOWN_DEFAULT_SECRET_KEYS = {"agrimind-ai-dev-secret-key-change-in-production", "change-me", "changeme", "secret"}
+MIN_SECRET_KEY_LENGTH = 32
+_configured_secret = (os.getenv("SECRET_KEY") or "").strip()
+SECRET_KEY_IS_EPHEMERAL = (
+    len(_configured_secret) < MIN_SECRET_KEY_LENGTH
+    or _configured_secret.lower() in _KNOWN_DEFAULT_SECRET_KEYS
+    or _configured_secret.lower().startswith(("your_", "your-", "<"))
+)
+SECRET_KEY = secrets.token_urlsafe(48) if SECRET_KEY_IS_EPHEMERAL else _configured_secret
+del _configured_secret
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "1440"))  # 24 hours
+
+# ─── Rate Limits (per process, in memory) ────────────────────────────────────
+# "<count>/<seconds>". Keys: client IP for sign-in/registration, user id for the expensive endpoints.
+def _rate(name: str, default: str) -> tuple[int, int]:
+    raw = os.getenv(name, default)
+    try:
+        count, seconds = (int(part) for part in raw.split("/", 1))
+        if count > 0 and seconds > 0:
+            return count, seconds
+    except ValueError:
+        pass
+    print(f"⚠️ Invalid {name}={raw!r} (expected <count>/<seconds>); using {default}")
+    count, seconds = (int(part) for part in default.split("/", 1))
+    return count, seconds
+
+
+RATE_LIMIT_LOGIN = _rate("RATE_LIMIT_LOGIN", "10/300")          # per IP + email
+RATE_LIMIT_LOGIN_IP = _rate("RATE_LIMIT_LOGIN_IP", "50/300")     # per IP, any email
+RATE_LIMIT_REGISTER = _rate("RATE_LIMIT_REGISTER", "10/3600")    # per IP
+RATE_LIMIT_CHAT = _rate("RATE_LIMIT_CHAT", "20/60")              # per user (LLM quota)
+RATE_LIMIT_DISEASE = _rate("RATE_LIMIT_DISEASE", "30/60")        # per user (ViT inference)
 
 # ─── API Settings ─────────────────────────────────────────────────────────────
 API_V1_PREFIX = "/api/v1"

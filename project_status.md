@@ -428,3 +428,40 @@ Setup: a throwaway DB, `OPENAI_API_KEY` forced empty, and 5 questions asked one 
   - the startup prints "Verified 99.79 %";
   - the crop model's `accuracy` fallback is `0.9864`;
   - the UI pages still show accuracy numbers.
+
+### 2026-12-04 — Phase 3: security (branch `phase3-security`)
+**Fixed** (details in `.claude/rules/security.md`; 60 tests in `test_security.py`)
+- **Signing key:** `SECRET_KEY` is never the old public default. A missing, short or placeholder key is replaced by a random per-run key, and startup warns.
+- **Accounts:**
+  - No admin self-registration.
+  - Passwords must be 8–72 bytes.
+  - Language and phone are validated.
+  - Updating the profile with `null` is a 422, not a 500, and a duplicate phone is a 409.
+- **Tokens:** every route except `/`, `/health`, register and login requires a token. A missing token gets a 401, not FastAPI's 403.
+- **Scan images:** they are private. The public `/uploads` mount is gone, owners fetch images through `GET /disease/images/{name}`, and the frontend uses `AuthImage`.
+- **Scans:** `/disease/detect` verifies that `farm_id` belongs to the caller.
+- **Rate limits:** in memory, with `Retry-After`. They cover login (per IP+email and per IP), registration (per IP), chat and disease scans (per user).
+- **422 responses** no longer echo submitted values such as passwords.
+- **Login timing** no longer reveals whether an email is registered.
+- **npm audit:** from 5 advisories (4 high) to 0, using patch/minor updates within the existing ranges.
+
+**Independent review:** security-reviewer found no critical or high issues. code-reviewer found **1 blocker**: an empty phone (`""`) from the register form failed the new pattern. Fixed, together with:
+- the limiter now has a hard memory cap;
+- an `IntegrityError` race is a 409;
+- a deleted account's token is a 401, so the frontend clears it (it was a 404);
+- emails are case-insensitive (the existing accounts were already all lowercase);
+- disease preview URLs are revoked.
+
+Six regression tests were added.
+
+**Verification**
+- `pytest test_security.py test_api_hardening.py test_chat_agent.py test_llm_providers.py test_llm_orchestrator.py test_system_accuracy.py test_step5.py`: **313 passed** after the review fixes.
+- `test_step0`–`4`: exit 0.
+- `agrimind.db` is unchanged.
+- ruff, `npm run lint` and `npm run build` are clean.
+
+**Remaining limits**
+- The rate limits and the fallback key are per process.
+- Behind a proxy, the per-IP limits see the proxy's address.
+- The JWT is kept in `localStorage`, with no revocation.
+- Python dependencies have not been audited.

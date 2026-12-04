@@ -5,10 +5,10 @@ This file has no `paths` frontmatter, so it loads in every session. Layer-specif
 ## Topology
 ```
 React SPA (Vite :5173) ──/api/v1 + JWT Bearer──► FastAPI (:8000) routers ──► SQLite (backend/agrimind.db)
-   │  dev proxy: /api, /uploads → :8000                │
+   │  dev proxy: /api → :8000                          │
    │                                                  ├─► app/ml/* singletons (ViT detector, crop ensemble, rule engines)
    │                                                  └─► /chat ─► orchestrator ─► specialist engines ─► guardrails ─► LLM (optional)
-   └── /uploads/<uuid>.<ext>  ◄── static mount of backend/uploads/
+   └── <AuthImage> ── GET /api/v1/disease/images/<uuid>.<ext> (owner only) ◄── backend/uploads/
 ```
 
 ## Layer responsibilities

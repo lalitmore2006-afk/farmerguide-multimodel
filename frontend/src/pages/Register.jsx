@@ -198,7 +198,6 @@ export const Register = () => {
             >
               <option value="farmer">Farmer (Individual / Cooperative)</option>
               <option value="shop_owner">Agricultural Shop Owner</option>
-              <option value="admin">Agricultural Expert / Admin</option>
             </select>
           </div>
 
@@ -210,11 +209,11 @@ export const Register = () => {
                 name="password"
                 type="password"
                 className="input"
-                placeholder="At least 6 characters"
+                placeholder="At least 8 characters"
                 value={formData.password}
                 onChange={handleChange}
                 required
-                minLength={6}
+                minLength={8}
                 style={{ paddingLeft: 'var(--space-10)' }}
               />
               <FiLock style={{

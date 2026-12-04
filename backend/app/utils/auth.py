@@ -15,7 +15,8 @@ from app.config import SECRET_KEY, ALGORITHM, ACCESS_TOKEN_EXPIRE_MINUTES
 from app.database import get_db
 from app.models import User
 
-security = HTTPBearer()
+# auto_error=False: a missing token is answered below with 401 (FastAPI's default is 403).
+security = HTTPBearer(auto_error=False)
 
 
 # ─── Password Hashing ────────────────────────────────────────────────────────
@@ -27,11 +28,21 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """Verify a password against its hash."""
-    return bcrypt.checkpw(
-        plain_password.encode("utf-8"),
-        hashed_password.encode("utf-8")
-    )
+    """Verify a password against its hash. A malformed stored hash is a mismatch, not a crash."""
+    try:
+        return bcrypt.checkpw(plain_password.encode("utf-8"), hashed_password.encode("utf-8"))
+    except ValueError:
+        return False
+
+
+# A real hash to check against when the email is unknown, so a failed sign-in takes the same time
+# whether or not the account exists (no account enumeration by timing).
+_DUMMY_HASH = bcrypt.hashpw(b"agrimind-timing-equaliser", bcrypt.gensalt()).decode("utf-8")
+
+
+def burn_password_check(plain_password: str) -> None:
+    """Spend one bcrypt verification for an unknown account."""
+    verify_password(plain_password, _DUMMY_HASH)
 
 
 # ─── JWT Token ────────────────────────────────────────────────────────────────
@@ -64,10 +75,16 @@ def decode_access_token(token: str) -> dict:
 # ─── Current User Dependency ─────────────────────────────────────────────────
 
 def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
     db: Session = Depends(get_db)
 ) -> User:
     """FastAPI dependency: extract and verify the current user from JWT."""
+    if credentials is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     payload = decode_access_token(credentials.credentials)
     user_id = payload.get("sub")
     if not user_id:
@@ -78,9 +95,11 @@ def get_current_user(
     
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
+        # 401, not 404: the token is no longer valid, and the frontend clears its stored token on 401.
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="User not found"
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Account no longer exists",
+            headers={"WWW-Authenticate": "Bearer"},
         )
     if not user.is_active:
         raise HTTPException(

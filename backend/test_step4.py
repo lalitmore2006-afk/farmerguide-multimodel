@@ -10,13 +10,15 @@ if hasattr(sys.stdout, "reconfigure"):
 
 from datetime import timedelta
 from fastapi.testclient import TestClient
-import testing_env  # noqa: F401  (must precede app imports: throwaway DB, no LLM keys)
+import testing_env  # must precede app imports: throwaway DB, no LLM keys
 from app.main import app
 from app.database import init_db
 from app.ml.growth_guide import CROP_GROWTH_GUIDES, today_in_india
 
 init_db()
 client = TestClient(app)
+# Every API route except register/login requires a signed-in user.
+client.headers.update(testing_env.auth_headers(client))
 
 
 def run_step4_tests():

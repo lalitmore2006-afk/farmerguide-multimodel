@@ -38,13 +38,7 @@ def client():
 
 @pytest.fixture(scope="module")
 def headers(client):
-    testing_env.ensure_test_farmer(client)
-    res = client.post("/api/v1/auth/login", json={
-        "email": testing_env.TEST_FARMER["email"],
-        "password": testing_env.TEST_FARMER["password"],
-    })
-    assert res.status_code == 200, res.text
-    return {"Authorization": f"Bearer {res.json()['access_token']}"}
+    return testing_env.auth_headers(client)
 
 
 # ─── 500s do not leak internals ───
@@ -57,16 +51,16 @@ def test_crop_recommend_500_does_not_leak_exception_text(client, headers):
     assert res.json()["detail"] == "Crop recommendation failed. Please try again."
 
 
-def test_treatment_500_does_not_leak_exception_text(client):
+def test_treatment_500_does_not_leak_exception_text(client, headers):
     with patch("app.routers.treatment.treatment_advisor.recommend_treatment", side_effect=RuntimeError(SECRET)):
-        res = client.post("/api/v1/treatment/recommend", json={"crop": "tomato", "disease_or_pest": "early blight"})
+        res = client.post("/api/v1/treatment/recommend", json={"crop": "tomato", "disease_or_pest": "early blight"}, headers=headers)
     assert res.status_code == 500
     assert SECRET not in res.text
 
 
-def test_growth_schedule_500_does_not_leak_exception_text(client):
+def test_growth_schedule_500_does_not_leak_exception_text(client, headers):
     with patch("app.routers.growth_guide.get_growth_schedule", side_effect=RuntimeError(SECRET)):
-        res = client.post("/api/v1/growth-guide/schedule", json={"crop": "tomato", "sowing_date": "2026-06-01"})
+        res = client.post("/api/v1/growth-guide/schedule", json={"crop": "tomato", "sowing_date": "2026-06-01"}, headers=headers)
     assert res.status_code == 500
     assert SECRET not in res.text
 
@@ -102,26 +96,26 @@ def test_foliar_check_fails_closed_when_analysis_errors():
 
 # ─── Growth schedule ───
 
-def test_growth_schedule_rejects_invalid_date(client):
-    res = client.post("/api/v1/growth-guide/schedule", json={"crop": "tomato", "sowing_date": "31/12/2026"})
+def test_growth_schedule_rejects_invalid_date(client, headers):
+    res = client.post("/api/v1/growth-guide/schedule", json={"crop": "tomato", "sowing_date": "31/12/2026"}, headers=headers)
     assert res.status_code == 422
 
 
-def test_growth_schedule_unsupported_crop_is_404_not_tomato(client):
-    res = client.post("/api/v1/growth-guide/schedule", json={"crop": "wheat", "sowing_date": "2026-06-01"})
+def test_growth_schedule_unsupported_crop_is_404_not_tomato(client, headers):
+    res = client.post("/api/v1/growth-guide/schedule", json={"crop": "wheat", "sowing_date": "2026-06-01"}, headers=headers)
     assert res.status_code == 404
     assert "wheat" in res.json()["detail"]
     assert "tomato" in res.json()["detail"]  # lists what is available
 
 
-def test_growth_schedule_accepts_display_name(client):
-    res = client.post("/api/v1/growth-guide/schedule", json={"crop": "Rice (Paddy)", "sowing_date": "2026-06-01"})
+def test_growth_schedule_accepts_display_name(client, headers):
+    res = client.post("/api/v1/growth-guide/schedule", json={"crop": "Rice (Paddy)", "sowing_date": "2026-06-01"}, headers=headers)
     assert res.status_code == 200, res.text
     assert res.json()["crop_name"] == "Rice (Paddy)"
 
 
-def test_growth_schedule_default_date_is_today_in_india(client):
-    res = client.post("/api/v1/growth-guide/schedule", json={"crop": "potato"})
+def test_growth_schedule_default_date_is_today_in_india(client, headers):
+    res = client.post("/api/v1/growth-guide/schedule", json={"crop": "potato"}, headers=headers)
     assert res.status_code == 200, res.text
     assert res.json()["days_elapsed"] == 0
 
@@ -143,13 +137,13 @@ def test_today_in_india_uses_utc_plus_0530():
 # ─── Review follow-ups ───
 
 @pytest.mark.parametrize("crop", ["sweet potato", "price"])
-def test_growth_schedule_never_substitutes_by_substring(client, crop):
-    res = client.post("/api/v1/growth-guide/schedule", json={"crop": crop, "sowing_date": "2026-06-01"})
+def test_growth_schedule_never_substitutes_by_substring(client, headers, crop):
+    res = client.post("/api/v1/growth-guide/schedule", json={"crop": crop, "sowing_date": "2026-06-01"}, headers=headers)
     assert res.status_code == 404, res.text
 
 
-def test_growth_schedule_accepts_alias_like_the_chat_agent(client):
-    res = client.post("/api/v1/growth-guide/schedule", json={"crop": "paddy", "sowing_date": "2026-06-01"})
+def test_growth_schedule_accepts_alias_like_the_chat_agent(client, headers):
+    res = client.post("/api/v1/growth-guide/schedule", json={"crop": "paddy", "sowing_date": "2026-06-01"}, headers=headers)
     assert res.status_code == 200, res.text
     assert res.json()["crop_name"] == "Rice (Paddy)"
 

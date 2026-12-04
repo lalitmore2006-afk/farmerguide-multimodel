@@ -5,6 +5,7 @@ Provides image-based plant disease diagnosis, history logging, and farmer feedba
 
 import asyncio
 import logging
+import re
 import uuid
 from pathlib import Path
 from typing import Optional
@@ -12,12 +13,14 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Query, status
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.config import UPLOAD_DIR, MAX_UPLOAD_SIZE_MB, ALLOWED_IMAGE_EXTENSIONS
 from app.database import get_db
-from app.models import User, DiseaseScan
+from app.models import User, DiseaseScan, Farm
 from app.utils.auth import get_current_user
+from app.utils.rate_limit import disease_limiter, enforce
 from app.ml.disease_detection import detector, DISEASE_CLASSES
 from app.ml.disease_detection.model import InvalidImageError
 
@@ -41,8 +44,16 @@ async def detect_disease(
     Diagnose plant disease from an uploaded leaf photo using the deep learning CNN model.
     Logs scan result to database and evaluates confidence for expert review threshold.
     """
+    enforce(disease_limiter, current_user.id, "Too many scans in a short time. Please wait a minute and try again.")
+
+    # The farm, if given, must belong to the caller.
+    if farm_id is not None and not db.query(Farm.id).filter(
+        Farm.id == farm_id, Farm.owner_id == current_user.id
+    ).first():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Farm not found")
+
     # 1. Validate file extension
-    file_ext = Path(file.filename).suffix.lower()
+    file_ext = Path(file.filename or "").suffix.lower()
     if file_ext not in ALLOWED_IMAGE_EXTENSIONS:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -161,7 +172,34 @@ def submit_feedback(
     return {"message": "Feedback recorded successfully. Thank you for helping improve model accuracy!", "success": True}
 
 
-@router.get("/classes")
+# Server-generated upload names only: <uuid4><allowed extension>. Anything else (paths, "..") is a 404.
+_UPLOAD_NAME = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}("
+    + "|".join(re.escape(ext) for ext in ALLOWED_IMAGE_EXTENSIONS) + r")$"
+)
+
+
+@router.get("/images/{filename}")
+def get_scan_image(
+    filename: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Return a scan image to the user who uploaded it. Images are not public static files."""
+    not_found = HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Image not found")
+    if not _UPLOAD_NAME.fullmatch(filename):
+        raise not_found
+    owned = db.query(DiseaseScan.id).filter(
+        DiseaseScan.image_path == f"/uploads/{filename}",
+        DiseaseScan.user_id == current_user.id,
+    ).first()
+    path = UPLOAD_DIR / filename
+    if not owned or not path.is_file():
+        raise not_found
+    return FileResponse(path, headers={"Cache-Control": "private, max-age=3600"})
+
+
+@router.get("/classes", dependencies=[Depends(get_current_user)])
 def list_supported_diseases():
     """List all 38 plant disease classes supported by the CNN model."""
     summary = {}

@@ -13,14 +13,14 @@ paths:
 ## Endpoints (prefix `/api/v1`)
 | Router | Prefix | Auth | Endpoints |
 |---|---|---|---|
-| auth.py | `/auth` | `/me` only | POST register, POST login, GET/PATCH me |
+| auth.py | `/auth` | `/me` only; register/login are rate limited per IP | POST register, POST login, GET/PATCH me |
 | farm.py | `/farms` | all | CRUD farms; POST/GET `/{farm_id}/crops` |
 | chat.py | `/chat` | all | GET/POST sessions, GET `sessions/{id}/messages`, POST message, DELETE session |
-| disease.py | `/disease` | all except `/classes` | POST detect (multipart), GET history, POST `/{scan_id}/feedback`, GET classes |
-| crop.py | `/crop` | recommend, from-farm | POST recommend, GET `from-farm/{farm_id}`, GET catalog, GET `profitability/{crop_key}` |
-| treatment.py | `/treatment` | **none** | POST recommend, POST safety-check, GET pesticides / organic / banned-list |
-| growth_guide.py | `/growth-guide` | **none** | POST schedule, GET crops, GET `/{crop_name}` |
-| soil_advisory.py | `/soil` | **none** | POST advisory, GET benchmarks / crops / fertilizers |
+| disease.py | `/disease` | all | POST detect (multipart, rate limited, `farm_id` must be the caller's), GET history, POST `/{scan_id}/feedback`, GET `/images/{uuid}.{ext}` (owner only), GET classes |
+| crop.py | `/crop` | all | POST recommend, GET `from-farm/{farm_id}`, GET catalog, GET `profitability/{crop_key}` |
+| treatment.py | `/treatment` | all (router-level) | POST recommend, POST safety-check, GET pesticides / organic / banned-list |
+| growth_guide.py | `/growth-guide` | all (router-level) | POST schedule, GET crops, GET `/{crop_name}` |
+| soil_advisory.py | `/soil` | all (router-level) | POST advisory, GET benchmarks / crops / fertilizers |
 
 Authenticated routes scope every query to the current user, for example `Farm.owner_id == current_user.id` and `ChatSession.user_id == current_user.id`. New endpoints must do the same.
 
@@ -32,7 +32,7 @@ Authenticated routes scope every query to the current user, for example `Farm.ow
 - There are no migrations. `init_db()` only creates missing tables, so a schema change to an existing table needs the user's decision (for example, recreating the dev DB).
 
 ## Data flow
-- **Disease detection:** checks the extension against `ALLOWED_IMAGE_EXTENSIONS` and the size against `MAX_UPLOAD_SIZE_MB`, runs `detector.predict` in the threadpool, one inference at a time (`_INFERENCE_SLOTS` semaphore). Only `InvalidImageError` (undecodable bytes) gives a 400; any other failure is a logged, generic 500, and in both cases nothing is saved., saves the image to `uploads/<uuid><ext>` (also in the threadpool), stores a `DiseaseScan` whose `id` is that uuid, and returns `{scan_id, image_url, **prediction}`.
+- **Disease detection:** checks the extension against `ALLOWED_IMAGE_EXTENSIONS` and the size against `MAX_UPLOAD_SIZE_MB`, runs `detector.predict` in the threadpool, one inference at a time (`_INFERENCE_SLOTS` semaphore). Only `InvalidImageError` (undecodable bytes) gives a 400; any other failure is a logged, generic 500, and in both cases nothing is saved. It then saves the image to `uploads/<uuid><ext>` (also in the threadpool), stores a `DiseaseScan` whose `id` is that uuid, and returns `{scan_id, image_url, **prediction}`.
 - **Chat message** (`POST /chat/message`) runs in two short transactions, so no DB connection is held while the orchestrator works (up to `LLM_AGENT_TIME_BUDGET_SECONDS`):
   1. Gets the caller's session or creates one, reads the last 10 earlier messages as history, builds the farm and scan context, then saves the user message (plus the session title on the first message) and commits. Only plain values cross this commit, because it expires every ORM object, `current_user` included.
   2. Calls `orchestrator.process_query` with those values. If it raises, the request fails with a bare 500, but the user message stays saved.
@@ -43,7 +43,9 @@ Authenticated routes scope every query to the current user, for example `Farm.ow
 ## Conventions
 - Each module begins with a docstring headed `AgriMind AI — <name>`, and sections are separated by `# ─── Section ───` banner comments.
 - Errors are raised with `HTTPException` using `status.HTTP_*` constants and a human-readable `detail`. The frontend shows `detail` in toasts.
-- Request schemas validate at the boundary. Farm and farm-crop text fields are capped at their column sizes, because SQLite does not enforce `String(n)` (`address` is a `Text` column, capped at 500); chat `content` is capped at 4000 characters. Farm and crop numbers must be finite: area, N, P, K and OC `>= 0`, pH 0–14, latitude ±90, longitude ±180. `ChatMessageCreate.image_url` only accepts the upload URL pattern built from `ALLOWED_IMAGE_EXTENSIONS`, and `session_id` is at most 36 characters. In the auth schemas, `phone`, `language_pref` and the `UserUpdate` fields are not bounded yet.
+- Request schemas validate at the boundary. Farm and farm-crop text fields are capped at their column sizes, because SQLite does not enforce `String(n)` (`address` is a `Text` column, capped at 500); chat `content` is capped at 4000 characters. Farm and crop numbers must be finite: area, N, P, K and OC `>= 0`, pH 0–14, latitude ±90, longitude ±180. `ChatMessageCreate.image_url` only accepts the upload URL pattern built from `ALLOWED_IMAGE_EXTENSIONS`, and `session_id` is at most 36 characters. Auth schemas: registration allows the roles `farmer`/`shop_owner` only (no admin self-signup), a password of 8–72 **bytes** (bcrypt's limit), `language_pref` en/hi/mr and a phone pattern. `UserUpdate` rejects `null` for `full_name`/`language_pref`, allows only `https://` avatars, and a phone already in use gives 409.
 - `FarmUpdate` is a partial update (`model_dump(exclude_unset=True)`): omitted fields stay unchanged and `null` clears a nullable field. `"name": null` is a 422, because `name` is a required column.
-- Validation errors return FastAPI's standard 422 body, `{"detail": [{type, loc, msg, input, ctx}]}`, so `detail` is a list there and a string for `HTTPException`. The handler in `main.py` turns non-finite numbers in the echoed `input`/`ctx` into `"Infinity"`, `"-Infinity"` or `"NaN"`: the JSON parser accepts those literals, but a JSON response cannot contain them, and FastAPI's default handler answered with a 500.
+- Validation errors return FastAPI's 422 body **without `input`**, `{"detail": [{type, loc, msg, ctx}]}`, so submitted values (passwords) are never echoed. `detail` is a list there and a string for `HTTPException`. The handler in `main.py` turns non-finite numbers in `ctx` into `"Infinity"`, `"-Infinity"` or `"NaN"`, because a JSON response cannot contain them.
+- Auth: `get_current_user` answers a missing token with 401 and `WWW-Authenticate: Bearer` (not FastAPI's default 403). Login spends one bcrypt check for unknown emails (`burn_password_check`), so timing doesn't reveal which accounts exist.
+- Rate limits: `app/utils/rate_limit.py` is an in-memory sliding window, per process. 429 responses carry `Retry-After`. Limits come from the `RATE_LIMIT_*` settings: login per IP+email and per IP, register per IP, `/chat/message` and `/disease/detect` per user.
 - Settings are always read from `app.config`; do not call `os.getenv` anywhere else.

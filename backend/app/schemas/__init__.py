@@ -22,18 +22,60 @@ UPLOADED_IMAGE_URL_PATTERN = (
 
 # ─── Auth Schemas ─────────────────────────────────────────────────────────────
 
+# Interface languages offered by the app.
+LANGUAGE_PATTERN = r"^(en|hi|mr)$"
+# Digits with an optional leading +, spaces or dashes (fits users.phone, String(20)).
+PHONE_PATTERN = r"^\+?[0-9][0-9 \-]{5,18}$"
+# bcrypt only uses the first 72 bytes of a password; longer ones would silently be truncated.
+BCRYPT_MAX_BYTES = 72
+
+
+def _check_password_bytes(value: str) -> str:
+    if len(value.encode("utf-8")) > BCRYPT_MAX_BYTES:
+        raise ValueError(f"Password must be at most {BCRYPT_MAX_BYTES} bytes")
+    return value
+
+
+def _blank_to_none(value):
+    """Forms send "" for an empty optional field; treat it as not given."""
+    if isinstance(value, str) and not value.strip():
+        return None
+    return value
+
+
+def _lower_email(value):
+    """Emails are case-insensitive in practice; store and look them up in lowercase."""
+    return value.strip().lower() if isinstance(value, str) else value
+
+
+def _check_name(value: str) -> str:
+    value = value.strip()
+    if len(value) < 2:
+        raise ValueError("Name must be at least 2 characters")
+    return value
+
+
 class UserRegister(BaseModel):
-    email: EmailStr
-    password: str = Field(..., min_length=6, max_length=128)
+    email: EmailStr = Field(..., max_length=255)
+    password: str = Field(..., min_length=8, max_length=BCRYPT_MAX_BYTES)
     full_name: str = Field(..., min_length=2, max_length=255)
-    phone: Optional[str] = None
-    role: str = Field(default="farmer", pattern=r"^(farmer|shop_owner|admin)$")
-    language_pref: str = Field(default="en")
+    phone: Optional[str] = Field(default=None, pattern=PHONE_PATTERN)
+    # Admin accounts are never self-registered; an administrator must be created out of band.
+    role: str = Field(default="farmer", pattern=r"^(farmer|shop_owner)$")
+    language_pref: str = Field(default="en", pattern=LANGUAGE_PATTERN)
+
+    _password_bytes = field_validator("password")(_check_password_bytes)
+    _name = field_validator("full_name")(_check_name)
+    _phone_blank = field_validator("phone", mode="before")(_blank_to_none)
+    _email_lower = field_validator("email", mode="before")(_lower_email)
 
 
 class UserLogin(BaseModel):
-    email: EmailStr
-    password: str
+    email: EmailStr = Field(..., max_length=255)
+    # Not re-validated for strength (old accounts may predate the rules), only bounded.
+    password: str = Field(..., min_length=1, max_length=1024)
+
+    _email_lower = field_validator("email", mode="before")(_lower_email)
 
 
 class Token(BaseModel):
@@ -57,10 +99,22 @@ class UserResponse(BaseModel):
 
 
 class UserUpdate(BaseModel):
-    full_name: Optional[str] = None
-    phone: Optional[str] = None
-    language_pref: Optional[str] = None
-    avatar_url: Optional[str] = None
+    """Partial update: omitted fields stay unchanged. `null` clears phone/avatar_url only."""
+    full_name: Optional[str] = Field(default=None, min_length=2, max_length=255)
+    phone: Optional[str] = Field(default=None, pattern=PHONE_PATTERN)
+    language_pref: Optional[str] = Field(default=None, pattern=LANGUAGE_PATTERN)
+    avatar_url: Optional[str] = Field(default=None, max_length=500, pattern=r"^https://")
+
+    # An emptied phone/avatar field clears the value instead of failing the pattern.
+    _blank_optional = field_validator("phone", "avatar_url", mode="before")(_blank_to_none)
+
+    @field_validator("full_name", "language_pref")
+    @classmethod
+    def _not_null(cls, value, info):
+        # Required columns: an explicit null would fail at the database (a 500) instead of here.
+        if value is None:
+            raise ValueError(f"{info.field_name} cannot be null")
+        return _check_name(value) if info.field_name == "full_name" else value
 
 
 # ─── Farm Schemas ─────────────────────────────────────────────────────────────

@@ -11,11 +11,10 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from fastapi.staticfiles import StaticFiles
 
 from app.config import (
     API_V1_PREFIX, PROJECT_NAME, PROJECT_VERSION,
-    PROJECT_DESCRIPTION, CORS_ORIGINS, UPLOAD_DIR
+    PROJECT_DESCRIPTION, CORS_ORIGINS, MIN_SECRET_KEY_LENGTH, SECRET_KEY_IS_EPHEMERAL
 )
 from app.database import init_db
 from app.ml.llm_provider import llm_service
@@ -49,6 +48,10 @@ async def lifespan(app: FastAPI):
     if not any(p["configured"] for p in llm_status["providers"]):
         print("⚠️ No LLM API key configured: the chatbot will use fixed specialist answers. "
               "Start uvicorn with --env-file .env")
+    if SECRET_KEY_IS_EPHEMERAL:
+        print(f"⚠️ SECRET_KEY is missing, a known default or shorter than {MIN_SECRET_KEY_LENGTH} characters: "
+              "using a random key for this run, so everyone must sign in again after each restart. "
+              "Set a long random SECRET_KEY in backend/.env")
     print("📡 API docs at: http://localhost:8000/docs")
     print("🚀 Server ready!\n")
     yield
@@ -91,18 +94,20 @@ def _json_safe(value):
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
     """
-    FastAPI's standard 422 body, {"detail": [{type, loc, msg, input, ctx}]}, with non-finite numbers in
-    the echoed input/ctx turned into strings. The JSON parser accepts Infinity and NaN, but a JSON
-    response cannot contain them, so FastAPI's default handler failed with a 500 instead of the 422.
+    FastAPI's standard 422 body, {"detail": [{type, loc, msg, ctx}]}, without `input`: echoing the
+    submitted value would send passwords and other private fields back into responses and logs.
+    Non-finite numbers in `ctx` are turned into strings, because a JSON response cannot contain
+    Infinity or NaN (FastAPI's default handler failed with a 500 instead of the 422).
     """
+    errors = [{key: value for key, value in error.items() if key != "input"} for error in exc.errors()]
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-        content={"detail": _json_safe(jsonable_encoder(exc.errors()))},
+        content={"detail": _json_safe(jsonable_encoder(errors))},
     )
 
 
-# ─── Static Files (uploaded images) ──────────────────────────────────────────
-app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
+# Uploaded scan images are not served as public static files: GET /api/v1/disease/images/{name}
+# returns them to their owner only.
 
 # ─── Register Routers ────────────────────────────────────────────────────────
 app.include_router(auth_router, prefix=API_V1_PREFIX)

@@ -12,18 +12,28 @@ paths:
 ## Current auth model
 - **Passwords:** hashed with bcrypt (`app/utils/auth.py`).
 - **Tokens:** JWT HS256 with a `sub` claim holding the user id. They expire after `ACCESS_TOKEN_EXPIRE_MINUTES` (default 1440).
-- **Request check:** `get_current_user` returns 401 for an invalid or expired token, 404 for an unknown user and 403 for an inactive one.
+- **Request check:** `get_current_user` returns 401 (with `WWW-Authenticate: Bearer`) for a missing, invalid or expired token and for a deleted account, and 403 for an inactive one.
+- **Emails** are stored and looked up in lowercase (schema validators). Blank optional fields (`phone`, `avatar_url`) mean `None`. A uniqueness race on commit is a 409, not a 500.
 - **Frontend storage:** the frontend keeps the token in `localStorage` (`agrimind_token`, `agrimind_user`), and `services/api.js` clears both on any 401.
 - **CORS:** allowed only for localhost and 127.0.0.1 on ports 5173 and 3000 (`CORS_ORIGINS`).
 
-## Known gaps (they exist today; don't make them worse, and fix them only when asked)
-- `SECRET_KEY` has a hardcoded development default in `config.py`, so the app runs without the real secret set.
-- Users can self-register with `role="admin"`: the `UserRegister` schema accepts farmer, shop_owner or admin. `require_role()` exists but no route uses it.
-- The treatment, growth-guide and soil routers, plus `/crop/catalog`, `/crop/profitability` and `/disease/classes`, have no authentication.
-- `/uploads` is served as public static files, so anyone with a scan image's UUID filename can fetch it.
-- `/disease/detect` saves the `farm_id` query parameter without checking that the farm belongs to the caller.
-- There is no rate limiting.
-- `npm audit` (2026-12-04): 5 advisories in existing frontend dependencies (4 high, 1 moderate): follow-redirects (via axios), react-router 7.0.0–7.18.4, vite 8.2.0–8.2.2 and source-map-js. To be fixed in Phase 3.
+## Fixed in Phase 3 (2026-12-04), with tests in `test_security.py`
+- `SECRET_KEY`: a missing key, a known default (including the old one that used to be hardcoded) or one under 32 characters is replaced by a random per-process key, and startup warns. Tokens signed with the old public default are rejected.
+- Admin self-registration is gone (roles `farmer`/`shop_owner` only). `require_role()` still exists for future admin routes.
+- Every route except `/`, `/health`, `/auth/register` and `/auth/login` requires a token (`test_every_non_public_route_requires_a_token` walks `app.routes`).
+- `/uploads` is no longer a public static mount. Images are served by `GET /disease/images/{uuid}.{ext}` only to the scan's owner, with the name validated against the upload pattern.
+- `/disease/detect` checks that `farm_id` belongs to the caller (404 otherwise).
+- Rate limiting covers login, registration, chat messages and disease scans. The limiter tracks at most 10,000 keys (idle keys pruned, then the oldest evicted).
+- 422 responses never echo submitted values. The auth schemas are bounded, and `PATCH /auth/me` with `null` is a 422.
+- `npm audit` reports 0 vulnerabilities after `npm audit fix` (patch/minor updates within the existing ranges).
+
+## Remaining limits
+- Rate limits and the random fallback key are **per process**. Several workers or hosts need a shared store (Redis) and an explicit `SECRET_KEY`.
+- The client IP is the direct peer. Behind a reverse proxy, configure trusted proxy headers before relying on the per-IP limits.
+- The JWT lives in `localStorage` (XSS-readable), and there is no refresh-token or revocation mechanism. Changing this needs the user's approval (see Rules).
+- Registration answers 409 for an email that already exists, which allows account enumeration. That is a common trade-off for usability.
+- A request refused by the per-email login limit still counts against the per-IP limit (slightly faster lockout; accepted).
+- Python dependencies have not been audited (`pip-audit` is not installed).
 
 ## Rules
 - A 500 response never contains exception text. Call `logger.exception(...)` and return a generic `detail` (fixed in Phase 2 in the crop, treatment, growth-guide and disease routers).

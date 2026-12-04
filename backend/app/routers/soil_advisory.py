@@ -1,10 +1,12 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from typing import Optional, Dict
 from app.ml.soil_advisory.database import SOIL_BENCHMARKS, CROP_RDF, FERTILIZERS
 from app.ml.soil_advisory.engine import evaluate_soil_health, calculate_fertilizer_advisory
+from app.utils.auth import get_current_user
 
-router = APIRouter(prefix="/soil", tags=["Soil & Fertilizer Advisory"])
+# Every endpoint requires a signed-in user.
+router = APIRouter(prefix="/soil", tags=["Soil & Fertilizer Advisory"], dependencies=[Depends(get_current_user)])
 
 
 class SoilAdvisoryRequest(BaseModel):

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import api from '../services/api';
 import { getErrorMessage } from '../services/errors';
+import { AuthImage } from '../components/AuthImage';
 import { useFarmStore } from '../store/useFarmStore';
 import toast from 'react-hot-toast';
 import ReactMarkdown from 'react-markdown';
@@ -561,7 +562,7 @@ export const ChatPage = () => {
                     boxShadow: 'var(--shadow-xs)'
                   }}>
                     {msg.image_url && (
-                      <img
+                      <AuthImage
                         src={msg.image_url}
                         alt="Uploaded leaf"
                         style={{

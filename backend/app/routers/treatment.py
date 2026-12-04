@@ -7,16 +7,20 @@ and banned chemical safety checks.
 import logging
 
 from typing import Optional
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
+from app.utils.auth import get_current_user
 from app.ml.treatment_advisor import (
     treatment_advisor, APPROVED_PESTICIDES, ORGANIC_REMEDIES, BANNED_CHEMICALS
 )
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/treatment", tags=["Treatment & Pesticide Advisor"])
+# Every endpoint requires a signed-in user.
+router = APIRouter(
+    prefix="/treatment", tags=["Treatment & Pesticide Advisor"], dependencies=[Depends(get_current_user)]
+)
 
 
 class TreatmentRequest(BaseModel):

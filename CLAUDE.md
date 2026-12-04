@@ -52,7 +52,7 @@ python test_step1.py                           # test_step0-4 are plain scripts
 
 # Frontend (from frontend/)
 npm install
-npm run dev        # :5173; proxies /api and /uploads to 127.0.0.1:8000
+npm run dev        # :5173; proxies /api to 127.0.0.1:8000
 npm run build
 ```
 

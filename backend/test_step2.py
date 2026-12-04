@@ -16,6 +16,8 @@ from app.ml.crop_recommendation import crop_recommender, CROP_CATALOG
 
 init_db()
 client = TestClient(app)
+# Every API route except register/login requires a signed-in user.
+client.headers.update(testing_env.auth_headers(client))
 
 
 def run_step2_tests():
