@@ -22,10 +22,11 @@ paths:
 - The treatment, growth-guide and soil routers, plus `/crop/catalog`, `/crop/profitability` and `/disease/classes`, have no authentication.
 - `/uploads` is served as public static files, so anyone with a scan image's UUID filename can fetch it.
 - `/disease/detect` saves the `farm_id` query parameter without checking that the farm belongs to the caller.
-- The inference error path returns `str(e)` in the response's `detail`.
 - There is no rate limiting.
+- `npm audit` (2026-12-04): 5 advisories in existing frontend dependencies (4 high, 1 moderate): follow-redirects (via axios), react-router 7.0.0–7.18.4, vite 8.2.0–8.2.2 and source-map-js. To be fixed in Phase 3.
 
 ## Rules
+- A 500 response never contains exception text. Call `logger.exception(...)` and return a generic `detail` (fixed in Phase 2 in the crop, treatment, growth-guide and disease routers).
 - Never print, log or commit `backend/.env`, real keys or JWTs. Pass LLM keys through `_redact_key` in any log line.
 - Validate uploads by extension and size, as `disease.py` does, before writing them to disk. Keep filenames server-generated (UUIDs).
 - Every query on user-owned data must filter by `current_user.id`.

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { lazy } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -6,15 +6,20 @@ import { Layout } from './components/Layout';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { Login } from './pages/Login';
 import { Register } from './pages/Register';
-import { Dashboard } from './pages/Dashboard';
-import { ChatPage } from './pages/ChatPage';
-import { FarmSetup } from './pages/FarmSetup';
-import { DiseaseDetection } from './pages/DiseaseDetection';
-import { CropRecommendation } from './pages/CropRecommendation';
-import { TreatmentAdvisor } from './pages/TreatmentAdvisor';
-import { GrowthGuide } from './pages/GrowthGuide';
-import { SoilAdvisory } from './pages/SoilAdvisory';
 import { FeaturePlaceholder } from './pages/FeaturePlaceholder';
+
+// Feature pages load on first visit, so the login screen doesn't download the chat's markdown
+// renderer or the other pages. Layout wraps the <Outlet> in <Suspense>.
+// Pages use named exports; React.lazy needs a module whose default export is the component.
+const lazyPage = (loader, name) => lazy(() => loader().then((m) => ({ default: m[name] })));
+const Dashboard = lazyPage(() => import('./pages/Dashboard.jsx'), 'Dashboard');
+const ChatPage = lazyPage(() => import('./pages/ChatPage.jsx'), 'ChatPage');
+const FarmSetup = lazyPage(() => import('./pages/FarmSetup.jsx'), 'FarmSetup');
+const DiseaseDetection = lazyPage(() => import('./pages/DiseaseDetection.jsx'), 'DiseaseDetection');
+const CropRecommendation = lazyPage(() => import('./pages/CropRecommendation.jsx'), 'CropRecommendation');
+const TreatmentAdvisor = lazyPage(() => import('./pages/TreatmentAdvisor.jsx'), 'TreatmentAdvisor');
+const GrowthGuide = lazyPage(() => import('./pages/GrowthGuide.jsx'), 'GrowthGuide');
+const SoilAdvisory = lazyPage(() => import('./pages/SoilAdvisory.jsx'), 'SoilAdvisory');
 
 export default function App() {
   return (

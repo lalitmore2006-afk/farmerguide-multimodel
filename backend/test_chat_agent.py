@@ -1337,7 +1337,7 @@ def test_reply_is_not_stored_when_the_session_is_deleted_during_the_answer(farme
 
 # ─── 6. Live-Test Findings: Grounding, Names, Follow-Ups, Coreference ────────
 
-from app.ml.orchestrator import grounding  # noqa: E402
+from app.ml.orchestrator import grounding
 
 LIVE_UNGROUNDED_TABLE = (
     "For 10 acres:\n\n| Nutrient | Rate | Fertilizer |\n|---|---|---|\n"

@@ -4,7 +4,7 @@ Loads the test isolation (throwaway DB, upload folder, blank LLM keys) before py
 any test module, then checks that the app really is bound to the throwaway storage.
 """
 
-import testing_env  # noqa: F401  (must precede every app import)
+import testing_env
 
 
 def pytest_sessionstart(session):

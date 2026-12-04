@@ -49,8 +49,8 @@ async def lifespan(app: FastAPI):
     if not any(p["configured"] for p in llm_status["providers"]):
         print("⚠️ No LLM API key configured: the chatbot will use fixed specialist answers. "
               "Start uvicorn with --env-file .env")
-    print(f"📡 API docs at: http://localhost:8000/docs")
-    print(f"🚀 Server ready!\n")
+    print("📡 API docs at: http://localhost:8000/docs")
+    print("🚀 Server ready!\n")
     yield
     # ─── Shutdown ─────────────────────────────────────────────────────────
     print(f"\n🛑 {PROJECT_NAME} shutting down...\n")

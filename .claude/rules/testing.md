@@ -14,6 +14,7 @@ All test files live directly in `backend/` and must be run from there with the v
 | `test_system_accuracy.py` | pytest, with a `token` fixture. It can also run as a script. | `python -m pytest test_system_accuracy.py -v` | Chat orchestrator scenarios, real ViT inference, OOD rejection |
 | `test_llm_orchestrator.py` | pytest, with LLM HTTP calls mocked through `unittest.mock.patch` | `python -m pytest test_llm_orchestrator.py::<test_name> -v` | Provider fallback, the unconfigured-LLM path, coreference, scan linking, latency, session isolation |
 | `test_llm_providers.py` | pytest; HTTP mocked | `python -m pytest test_llm_providers.py -v` | Groq/OpenAI-compatible round trips, provider order and config, 429 cooldown and recovery, placeholder keys, key redaction, startup status |
+| `test_api_hardening.py` | pytest | `python -m pytest test_api_hardening.py -v` | No exception text in 500s, unreadable uploads (400, not saved), foliar check fails closed, growth schedule 404/422 and India date |
 | `test_chat_agent.py` | pytest; `httpx.Client.post` mocked, providers pinned | `python -m pytest test_chat_agent.py -v` | Tool-calling agent: Gemini/OpenAI round trips, agent loop limits and fallback, tools, banned-chemical guardrail, deterministic path, `/chat/message` API |
 
 ## Isolation, side effects and fixtures

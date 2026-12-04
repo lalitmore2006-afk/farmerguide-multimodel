@@ -46,4 +46,6 @@ paths:
 - `DiseaseDetection` relies on `is_valid_leaf`. When it is false, the page shows a rejection banner and hides the treatment tables. It also renders the top candidate probabilities.
 
 ## Commands
-`npm run dev`, `npm run build`, `npm run preview`. There is no lint or test script, so `npm run build` is the only automated check.
+`npm run dev`, `npm run build`, `npm run lint` (ESLint flat config with `react-hooks` and `react-refresh`; it must report zero findings), `npm run preview`. There is no test script.
+- Feature pages are lazy-loaded in `App.jsx` (`lazyPage(name)` imports the page's named export) behind a `<Suspense>` around `Layout`'s `<Outlet>`. A new page that is lazy-loaded needs a named export matching its file name.
+- `eslint-disable-next-line` is allowed only with a `-- reason`. The existing ones mark fetch-on-mount effects.

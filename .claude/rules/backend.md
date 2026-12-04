@@ -32,7 +32,7 @@ Authenticated routes scope every query to the current user, for example `Farm.ow
 - There are no migrations. `init_db()` only creates missing tables, so a schema change to an existing table needs the user's decision (for example, recreating the dev DB).
 
 ## Data flow
-- **Disease detection:** checks the extension against `ALLOWED_IMAGE_EXTENSIONS` and the size against `MAX_UPLOAD_SIZE_MB`, saves the image to `uploads/<uuid><ext>`, runs `detector.predict`, stores a `DiseaseScan` whose `id` is that uuid, and returns `{scan_id, image_url, **prediction}`.
+- **Disease detection:** checks the extension against `ALLOWED_IMAGE_EXTENSIONS` and the size against `MAX_UPLOAD_SIZE_MB`, runs `detector.predict` in the threadpool, one inference at a time (`_INFERENCE_SLOTS` semaphore). Only `InvalidImageError` (undecodable bytes) gives a 400; any other failure is a logged, generic 500, and in both cases nothing is saved., saves the image to `uploads/<uuid><ext>` (also in the threadpool), stores a `DiseaseScan` whose `id` is that uuid, and returns `{scan_id, image_url, **prediction}`.
 - **Chat message** (`POST /chat/message`) runs in two short transactions, so no DB connection is held while the orchestrator works (up to `LLM_AGENT_TIME_BUDGET_SECONDS`):
   1. Gets the caller's session or creates one, reads the last 10 earlier messages as history, builds the farm and scan context, then saves the user message (plus the session title on the first message) and commits. Only plain values cross this commit, because it expires every ORM object, `current_user` included.
   2. Calls `orchestrator.process_query` with those values. If it raises, the request fails with a bare 500, but the user message stays saved.

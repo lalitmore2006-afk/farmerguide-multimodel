@@ -147,7 +147,7 @@ def test_disease_detection(token):
     assert resp.status_code == 200, f"Disease detect failed ({resp.status_code}): {resp.text}"
     res = resp.json()
 
-    print(f"[+] Real Leaf Detection Result:")
+    print("[+] Real Leaf Detection Result:")
     print(f"    • Is Valid Leaf: {res.get('is_valid_leaf')}")
     print(f"    • Crop: {res.get('crop')}")
     print(f"    • Disease: {res.get('disease')}")
@@ -170,7 +170,7 @@ def test_disease_detection(token):
     assert resp_ood.status_code == 200, f"OOD detect failed: {resp_ood.text}"
     res_ood = resp_ood.json()
 
-    print(f"\n[+] Out-Of-Distribution Image Result:")
+    print("\n[+] Out-Of-Distribution Image Result:")
     print(f"    • Is Valid Leaf: {res_ood.get('is_valid_leaf')}")
     print(f"    • Diagnosis: {res_ood.get('disease')}")
     print(f"    • Rejection Notice: {res_ood.get('escalation_message')}")

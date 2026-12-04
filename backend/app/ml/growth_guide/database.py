@@ -4,6 +4,8 @@ Contains verified, stage-wise agronomic timelines, irrigation management, fertil
 pest vigilance, and post-harvest storage protocols based on ICAR and state agricultural universities.
 """
 
+from datetime import date, datetime, timedelta, timezone
+
 CROP_GROWTH_GUIDES = {
     "tomato": {
         "crop_name": "Tomato",
@@ -297,22 +299,30 @@ CROP_GROWTH_GUIDES = {
 }
 
 
+# India has a single time zone (UTC+05:30, no daylight saving). Farm calendars use the farmer's
+# local date, not the server's, so a server in another zone doesn't shift the current stage.
+INDIA_TZ = timezone(timedelta(hours=5, minutes=30), "IST")
+
+
+def today_in_india() -> date:
+    """Today's calendar date in India."""
+    return datetime.now(INDIA_TZ).date()
+
+
 def get_growth_schedule(crop_key: str, sowing_date_str: str) -> dict:
     """
     Calculate stage-wise calendar dates and current active stage for a farm crop
     given its sowing/transplanting date.
     """
-    from datetime import datetime, timedelta
-
     crop_clean = crop_key.lower().strip()
     guide = CROP_GROWTH_GUIDES.get(crop_clean, CROP_GROWTH_GUIDES["tomato"])
 
     try:
         sowing_dt = datetime.fromisoformat(sowing_date_str.replace("Z", "+00:00")).date()
-    except Exception:
-        sowing_dt = datetime.today().date()
+    except (ValueError, TypeError, AttributeError):
+        sowing_dt = today_in_india()
 
-    today = datetime.today().date()
+    today = today_in_india()
     days_elapsed = (today - sowing_dt).days
 
     scheduled_stages = []
@@ -326,7 +336,6 @@ def get_growth_schedule(crop_key: str, sowing_date_str: str) -> dict:
 
         is_current = (days_elapsed >= start_offset and days_elapsed <= end_offset)
         is_completed = (days_elapsed > end_offset)
-        is_upcoming = (days_elapsed < start_offset)
 
         stage_status = "active" if is_current else "completed" if is_completed else "upcoming"
 

@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { Suspense, useEffect } from 'react';
 import { Outlet } from 'react-router-dom';
 import { Navbar } from './Navbar';
 import { Sidebar } from './Sidebar';
@@ -23,7 +23,9 @@ export const Layout = () => {
           padding: 'var(--space-6)',
         }}>
           <div style={{ maxWidth: 'var(--max-content-width)', margin: '0 auto' }}>
-            <Outlet />
+            <Suspense fallback={<p role="status" style={{ color: 'var(--text-secondary)' }}>Loading…</p>}>
+              <Outlet />
+            </Suspense>
           </div>
         </main>
       </div>

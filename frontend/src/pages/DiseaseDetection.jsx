@@ -42,8 +42,10 @@ export const DiseaseDetection = () => {
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data load from the API
     fetchHistory();
     fetchClasses();
+     
   }, []);
 
   const handleFileChange = (e) => {
@@ -94,7 +96,7 @@ export const DiseaseDetection = () => {
       setFeedbackSent(true);
       toast.success(helpful ? 'Thank you! Marked as helpful.' : 'Feedback recorded for model retraining.');
     } catch (err) {
-      toast.error('Failed to submit feedback');
+      toast.error(getErrorMessage(err, 'Failed to submit feedback'));
     }
   };
 

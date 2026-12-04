@@ -11,17 +11,15 @@ Validates:
 8. Elimination of artificial latency delays.
 """
 
-import sys
 import time
 from unittest.mock import patch, MagicMock
 from fastapi.testclient import TestClient
 
 import testing_env  # noqa: F401  (must precede app imports: throwaway DB, no LLM keys)
 from app.main import app
-from app.database import init_db, get_db
-from app.models import User, Farm, ChatSession, ChatMessage, DiseaseScan
+from app.database import init_db
 from app.ml.llm_provider import (
-    GeminiProvider, OpenAIProvider, LLMService, LLMResponse, llm_service
+    GeminiProvider, OpenAIProvider, LLMService, llm_service
 )
 from app.ml.orchestrator.intent_analyzer import analyze_user_query
 from app.ml.orchestrator.thinking_engine import orchestrator

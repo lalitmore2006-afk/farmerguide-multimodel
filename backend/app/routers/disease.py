@@ -3,19 +3,29 @@ AgriMind AI — Disease Detection API Router
 Provides image-based plant disease diagnosis, history logging, and farmer feedback endpoints.
 """
 
+import asyncio
+import logging
 import uuid
 from pathlib import Path
 from typing import Optional
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, File, UploadFile, HTTPException, Query, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from app.config import UPLOAD_DIR, MAX_UPLOAD_SIZE_MB, ALLOWED_IMAGE_EXTENSIONS
 from app.database import get_db
-from app.models import User, DiseaseScan, Farm
+from app.models import User, DiseaseScan
 from app.utils.auth import get_current_user
-from app.ml.disease_detection import detector, DISEASE_CLASSES, DISEASE_METADATA
+from app.ml.disease_detection import detector, DISEASE_CLASSES
+from app.ml.disease_detection.model import InvalidImageError
+
+logger = logging.getLogger(__name__)
+
+# One ViT forward pass already uses every CPU core (torch intra-op threads), so concurrent
+# passes only add memory and contention. Requests queue here without holding a worker thread.
+_INFERENCE_SLOTS = asyncio.Semaphore(1)
 
 router = APIRouter(prefix="/disease", tags=["Disease Detection (CNN)"])
 
@@ -47,21 +57,28 @@ async def detect_disease(
             detail=f"Image size exceeds the {MAX_UPLOAD_SIZE_MB}MB limit."
         )
 
-    # 3. Save uploaded file to uploads directory
+    # 3. Run inference first, in the threadpool: it is CPU/GPU-bound and would otherwise block
+    #    the event loop for every other request. An unreadable image is saved nowhere.
+    try:
+        async with _INFERENCE_SLOTS:
+            prediction = await run_in_threadpool(detector.predict, image_bytes)
+    except InvalidImageError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The file could not be read as an image. Please upload a JPG or PNG photo of the leaf.",
+        ) from e
+    except Exception as e:
+        logger.exception("Disease inference failed")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Disease detection failed. Please try again.",
+        ) from e
+
+    # 4. Save the uploaded image under a server-generated name
     file_id = str(uuid.uuid4())
     save_filename = f"{file_id}{file_ext}"
     save_path = UPLOAD_DIR / save_filename
-    with open(save_path, "wb") as f:
-        f.write(image_bytes)
-
-    # 4. Run PyTorch CNN Inference
-    try:
-        prediction = detector.predict(image_bytes)
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Inference error: {str(e)}"
-        )
+    await run_in_threadpool(save_path.write_bytes, image_bytes)
 
     # 5. Log scan in DiseaseScan database table
     scan_record = DiseaseScan(

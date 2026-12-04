@@ -1,0 +1,30 @@
+# Ruff lint configuration for the AgriMind backend (run from backend/: `python -m ruff check .`).
+# The rule set targets defects (undefined names, unused code, broad excepts, naive datetimes,
+# blocking calls in async code) rather than style. Typing-syntax upgrades (UP006/UP035/UP045) and
+# import sorting are not enabled, to avoid repo-wide churn without a behaviour benefit.
+target-version = "py311"
+line-length = 120
+extend-exclude = [".venv", ".test_runtime", "uploads", "data", "trained_models"]
+
+[lint]
+select = [
+    "F",      # pyflakes: undefined names, unused imports/variables
+    "E4", "E7", "E9",  # pycodestyle errors that indicate real problems
+    "B",      # bugbear: likely bugs
+    "BLE",    # blind `except Exception` without re-raise or logging
+    "DTZ",    # timezone-naive datetimes
+    "ASYNC",  # blocking calls inside async functions
+    "S110",   # try/except/pass that hides errors
+    "PLW1510",# subprocess.run without check=
+    "RUF100", # stale noqa comments
+]
+ignore = [
+    "B008",   # FastAPI's `Depends(...)`/`File(...)` defaults are the framework idiom
+]
+
+[lint.per-file-ignores]
+# Test and step scripts must import testing_env before app modules (E402), and use plain asserts.
+"test_*.py" = ["E402", "B011"]
+"conftest.py" = ["E402"]
+# Training scripts put backend/ on sys.path before importing app modules.
+"ml_training/*.py" = ["E402"]

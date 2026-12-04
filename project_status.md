@@ -382,3 +382,49 @@ Setup: a throwaway DB, `OPENAI_API_KEY` forced empty, and 5 questions asked one 
 - The sklearn pickle version warning: the model was pickled with 1.8.0 and runs on 1.9.1. A retrain is pending approval.
 - The auth gaps are scheduled for Phase 3: admin self-registration, unauthenticated routers, no rate limiting, the default `SECRET_KEY`, `PATCH /auth/me` with null, and a 422 that echoes the password.
 - Bundle size: 619 kB.
+
+### 2026-12-04 — Phase 2: code-quality tooling and hardening (branch `phase2-quality-tooling`)
+**Housekeeping (approved by the user)**
+- `backend/agrimind.db` is no longer tracked in git and is now gitignored; the file on disk is unchanged (SHA-256 identical). Older commits still contain earlier copies of it.
+- The crop model was retrained with `ml_training/train_crop_model.py` on scikit-learn 1.9.1, giving the same metrics (test 98.64 %, 5-fold CV 97.50 %). It agrees with the old model on 100 % of the 2,200 dataset rows, and the pickle version warning is gone.
+- The engineering and token protocol was folded into `~/.claude/CLAUDE.md` and `CLAUDE.md`. This section, §10, is the progress record.
+
+**Tooling**
+- The backend uses ruff 0.17.6 (`backend/ruff.toml`, `requirements-dev.txt`), with rules aimed at defects: F, E4/E7/E9, B, BLE, DTZ, ASYNC, S110, PLW1510 and RUF100. Typing-syntax rules were left out to avoid churn. It started with 93 findings and now reports **0**.
+- The frontend uses ESLint 10 (`eslint.config.js`, `npm run lint`) with `react-hooks` and `react-refresh`. It started with 31 findings and now reports **0**.
+
+**Defects found by the linters and fixed**
+- The crop, treatment, growth-guide and disease endpoints returned raw `str(e)` in 500 responses. They now log server-side and return a generic message.
+- `/disease/detect`:
+  - An unreadable image was a 500 *and* was saved to `uploads/`. It is now a 400 and is never saved.
+  - Inference and the file write ran on the event loop and blocked other requests. Both now run in the threadpool.
+- `check_foliar_presence` failed open: an analysis error made the image count as 100 % leaf. It now fails closed.
+- The growth schedule:
+  - An invalid `sowing_date` silently became today. It is now a 422.
+  - An unsupported crop silently got tomato's calendar. It is now a 404 that lists the available crops.
+  - "Today" was the server's local date. It is now India's date (UTC+05:30).
+  - The page defaulted to an invented "sowed 25 days ago" date. It now defaults to today.
+- Frontend:
+  - Request errors now show the backend's reason (`getErrorMessage`) instead of a generic toast.
+  - An unused pesticide catalog request was removed.
+  - Optimistic chat messages get collision-free ids.
+- Bundle: feature pages are lazy-loaded, so the initial JS fell from 619 kB to 265 kB and the size warning is gone.
+
+**Independent review** (code-reviewer): approved with 4 fixes, all applied and covered by tests.
+- The growth-guide router now uses the agent's `resolve_guide_crop`. Before, "sweet potato" matched potato by substring and "paddy" was a 404.
+- A dedicated `InvalidImageError` is raised, so an internal `ValueError` is no longer reported to the farmer as a bad photo.
+- One ViT inference runs at a time (an asyncio semaphore).
+- App.jsx uses explicit page loaders, so the build has no dynamic-import warnings.
+
+**Verification**
+- `ruff check .`: all checks passed. `npm run lint`: clean. `npm run build`: OK.
+- `pytest test_api_hardening.py test_chat_agent.py test_llm_providers.py test_llm_orchestrator.py test_system_accuracy.py test_step5.py`: **243 passed** before the review fixes. After them, `test_api_hardening.py test_system_accuracy.py test_chat_agent.py`: **158 passed**, including 4 new review tests (15 hardening tests in total), and `test_step1`/`test_step4` exit 0. The other suites don't touch the changed code.
+- `test_step0.py`–`test_step4.py`: all exit 0.
+- `agrimind.db` SHA-256 is unchanged by the run.
+
+**Open items**
+- `npm audit` reports 5 advisories (4 high) in existing dependencies: axios→follow-redirects, react-router, vite and source-map-js. They will be fixed in Phase 3.
+- Accuracy-marketing strings remain:
+  - the startup prints "Verified 99.79 %";
+  - the crop model's `accuracy` fallback is `0.9864`;
+  - the UI pages still show accuracy numbers.

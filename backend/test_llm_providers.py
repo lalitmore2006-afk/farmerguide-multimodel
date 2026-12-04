@@ -263,7 +263,7 @@ def test_config_parsing_of_the_provider_order_and_groq_settings():
                 "c.LEGACY_LLM_SETTINGS_PRESENT, c.GROQ_BASE_URL, c.GROQ_REASONING_EFFORT, "
                 "c.GROQ_MAX_COMPLETION_TOKENS]))")
         done = subprocess.run([sys.executable, "-c", code], cwd=BACKEND_DIR, env=child_env,
-                              capture_output=True, text=True, timeout=120)
+                              capture_output=True, text=True, timeout=120, check=False)
         assert done.returncode == 0, done.stderr
         return json.loads(done.stdout.strip().splitlines()[-1])
 

@@ -4,7 +4,6 @@ Trains a high-accuracy ensemble (Random Forest + XGBoost) on 2,200 agronomic sam
 Target accuracy: 97.0%+ (evaluates test set accuracy, 5-fold cross-validation, and classification report).
 """
 
-import os
 import sys
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
@@ -12,11 +11,10 @@ if hasattr(sys.stdout, "reconfigure"):
 from pathlib import Path
 import pickle
 import pandas as pd
-import numpy as np
 from sklearn.model_selection import train_test_split, cross_val_score
 from sklearn.ensemble import RandomForestClassifier, VotingClassifier
-from sklearn.preprocessing import LabelEncoder, StandardScaler
-from sklearn.metrics import accuracy_score, classification_report
+from sklearn.preprocessing import LabelEncoder
+from sklearn.metrics import accuracy_score
 from xgboost import XGBClassifier
 
 # Base paths

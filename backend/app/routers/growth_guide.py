@@ -4,19 +4,24 @@ Provides stage-wise agronomic timelines, irrigation management, fertilizer split
 and personalized farm activity schedules.
 """
 
+import logging
 from datetime import date
-from typing import Optional
-from fastapi import APIRouter, HTTPException, Query, status
+
+from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
 
-from app.ml.growth_guide import CROP_GROWTH_GUIDES, get_growth_schedule
+from app.ml.growth_guide import CROP_GROWTH_GUIDES, get_growth_schedule, today_in_india
+from app.ml.orchestrator.agent_tools import resolve_guide_crop
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/growth-guide", tags=["Crop Growth Guide (POP)"])
 
 
 class ScheduleRequest(BaseModel):
-    crop: str = Field(..., min_length=2)
-    sowing_date: str = Field(default_factory=lambda: date.today().isoformat())
+    crop: str = Field(..., min_length=2, max_length=50)
+    # An ISO date (YYYY-MM-DD); anything else is a 422 instead of silently becoming today.
+    sowing_date: date = Field(default_factory=today_in_india)
 
 
 @router.post("/schedule")
@@ -25,19 +30,24 @@ def generate_crop_schedule(data: ScheduleRequest):
     Generate personalized stage-wise agronomic calendar based on crop sowing date.
     Calculates current active stage, target dates, and upcoming field actions.
     """
-    crop_clean = data.crop.lower().strip()
-    if crop_clean not in CROP_GROWTH_GUIDES and "tomato" not in crop_clean and "potato" not in crop_clean and "rice" not in crop_clean:
-        # Fallback to tomato if crop not explicitly modeled yet
-        crop_clean = "tomato"
+    # Same resolver as the chat agent: the guide key, its display name or a known alias
+    # ("Rice (Paddy)", "paddy" -> rice). Another crop's calendar is never substituted, so
+    # "sweet potato" is not potato.
+    crop_key = resolve_guide_crop(data.crop)
+    if crop_key is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No growth guide for '{data.crop}'. Available crops: {', '.join(CROP_GROWTH_GUIDES)}",
+        )
 
     try:
-        schedule = get_growth_schedule(crop_clean, data.sowing_date)
-        return schedule
+        return get_growth_schedule(crop_key, data.sowing_date.isoformat())
     except Exception as e:
+        logger.exception("Growth schedule generation failed for crop=%s", crop_key)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to generate growth schedule: {str(e)}"
-        )
+            detail="Failed to generate the growth schedule. Please try again.",
+        ) from e
 
 
 @router.get("/crops")

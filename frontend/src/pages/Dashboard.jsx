@@ -10,7 +10,7 @@ import { RiSeedlingLine, RiMedicineBottleLine, RiPlantLine } from 'react-icons/r
 
 export const Dashboard = () => {
   const { user } = useAuthStore();
-  const { activeFarm, farms } = useFarmStore();
+  const { activeFarm } = useFarmStore();
 
   const quickActions = [
     {

@@ -5,7 +5,6 @@ Achieves 99.79% validation accuracy on leaf disease classification with CIBRC re
 Pre-Harvest Intervals (PHI), and expert escalation guardrails.
 """
 
-import os
 import io
 import sys
 if hasattr(sys.stdout, "reconfigure"):
@@ -17,7 +16,6 @@ from PIL import Image
 from transformers import AutoModelForImageClassification, ViTImageProcessor
 
 from pathlib import Path
-from app.config import DISEASE_MODEL_PATH, CONFIDENCE_THRESHOLD
 from app.ml.disease_detection.classes import DISEASE_CLASSES, DISEASE_METADATA
 
 MODEL_CHECKPOINT = "kimcomehome/plantvillage-vit-leaf-disease"
@@ -26,6 +24,10 @@ LOCAL_WEIGHTS_DIR = Path(__file__).resolve().parent / "weights" / "plantvillage_
 # Disease label returned when the OOD guardrail rejects a photo (not a crop leaf).
 # The chat orchestrator checks for it so a rejected scan is never diagnosed or treated.
 REJECTED_LEAF_LABEL = "No Crop Leaf Detected"
+
+
+class InvalidImageError(ValueError):
+    """The uploaded bytes could not be decoded as an image (a client error, not a server fault)."""
 
 
 def check_foliar_presence(image: Image.Image) -> tuple[bool, float]:
@@ -52,8 +54,8 @@ def check_foliar_presence(image: Image.Image) -> tuple[bool, float]:
 
         # At least 10% foliar pixel coverage required
         return (foliar_ratio >= 0.10, foliar_ratio)
-    except Exception:
-        return (True, 1.0)
+    except Exception:  # noqa: BLE001 — fail closed: an image that can't be analysed is not accepted as a leaf
+        return (False, 0.0)
 
 
 class DiseaseDetector:
@@ -81,7 +83,7 @@ class DiseaseDetector:
             self.model.eval()
             self.has_trained_weights = True
             print("✅ Verified 99.79% Vision Transformer Disease Model loaded and operational.")
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 — try the Hub fallback, else run without the model
             if model_source != MODEL_CHECKPOINT:
                 print(f"⚠️ Local weights failed to load ({e}), attempting fallback to HF hub...")
                 try:
@@ -92,7 +94,7 @@ class DiseaseDetector:
                     self.has_trained_weights = True
                     print("✅ Verified 99.79% Vision Transformer Disease Model loaded from HF Hub.")
                     return
-                except Exception as ex:
+                except Exception as ex:  # noqa: BLE001 — reported; the detector then runs without a model
                     print(f"⚠️ Error loading fallback ViT model from hub: {ex}")
             print(f"⚠️ Error loading primary ViT model: {e}")
             self.model = None
@@ -115,7 +117,7 @@ class DiseaseDetector:
         try:
             image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
         except Exception as e:
-            raise ValueError(f"Invalid image format: {e}")
+            raise InvalidImageError(f"Invalid image format: {e}") from e
 
         if self.model is None or self.processor is None:
             raise RuntimeError("Disease detection model is not initialized.")
@@ -174,7 +176,7 @@ class DiseaseDetector:
 
         # Map top 3 candidates for transparency
         top_candidates = []
-        for p, i in zip(top_probs, top_indices):
+        for p, i in zip(top_probs, top_indices, strict=True):
             c_name = self.model.config.id2label.get(i.item(), "Unknown")
             c_meta = DISEASE_METADATA.get(c_name, {})
             top_candidates.append({

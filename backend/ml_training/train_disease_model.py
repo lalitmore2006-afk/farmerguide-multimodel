@@ -4,7 +4,6 @@ Fine-tunes MobileNetV3 on PlantVillage dataset targeting 97%+ classification acc
 Includes data augmentation, transfer learning, validation evaluation, and model checkpointing.
 """
 
-import os
 import sys
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")

@@ -30,6 +30,7 @@ export const CropRecommendation = () => {
   // Auto-fill from active farm if available
   useEffect(() => {
     if (activeFarm) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- sync the form when the store's active farm changes
       setFormData(prev => ({
         ...prev,
         nitrogen: activeFarm.nitrogen ?? prev.nitrogen,
@@ -75,7 +76,9 @@ export const CropRecommendation = () => {
 
   // Run initial prediction on load
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data load from the API
     handleRecommend();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once on mount; the handler is recreated every render
   }, []);
 
   const loadFarmProfile = () => {

@@ -125,7 +125,7 @@ def _http_error_summary(resp: Any, secret: str = "") -> str:
     message = ""
     try:
         data = resp.json()
-    except Exception:
+    except ValueError:  # body is not JSON (JSONDecodeError/UnicodeDecodeError)
         data = None
     if isinstance(data, list) and data and isinstance(data[0], dict):
         data = data[0]
@@ -209,7 +209,7 @@ def _rate_limit_cooldown(resp: Any) -> Tuple[float, bool]:
     body_delay: Optional[float] = None
     try:
         data = resp.json()
-    except Exception:
+    except ValueError:  # body is not JSON (JSONDecodeError/UnicodeDecodeError)
         data = None
     if isinstance(data, list) and data and isinstance(data[0], dict):
         data = data[0]
@@ -668,7 +668,7 @@ class GeminiProvider(BaseLLMProvider):
                 if not _wait_before_retry(attempt, attempts, deadline):
                     break
                 attempt += 1
-            except Exception as ex:
+            except Exception as ex:  # noqa: BLE001 — a provider must never raise; logged and returned as an error
                 last_error = f"Gemini Network Error: {sanitize_error(str(ex), self.api_key)}"
                 last_code = "network"
                 logger.warning("Attempt %d/%d exception: %s", attempt + 1, attempts, last_error)
@@ -921,7 +921,7 @@ class OpenAICompatibleProvider(BaseLLMProvider):
                 if not _wait_before_retry(attempt, attempts, deadline):
                     break
                 attempt += 1
-            except Exception as ex:
+            except Exception as ex:  # noqa: BLE001 — a provider must never raise; logged and returned as an error
                 last_error = f"{who} Network Error: {sanitize_error(str(ex), self.api_key)}"
                 last_code = "network"
                 logger.warning("Attempt %d/%d exception: %s", attempt + 1, attempts, last_error)

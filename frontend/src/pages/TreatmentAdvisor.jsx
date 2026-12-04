@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../services/api';
 import toast from 'react-hot-toast';
+import { getErrorMessage } from '../services/errors';
 import { 
   FiShield, FiAlertTriangle, FiCheckCircle, FiSearch, 
   FiDroplet, FiClock, FiCheck, FiInfo, FiLayers, FiAlertOctagon 
@@ -23,7 +24,6 @@ export const TreatmentAdvisor = () => {
   const [checkingSafety, setCheckingSafety] = useState(false);
 
   // Catalogs
-  const [pesticidesList, setPesticidesList] = useState([]);
   const [bannedList, setBannedList] = useState([]);
   const [showBannedModal, setShowBannedModal] = useState(false);
 
@@ -34,17 +34,18 @@ export const TreatmentAdvisor = () => {
       const res = await api.post('/treatment/recommend', dataToSend);
       setPrescription(res.data);
     } catch (err) {
-      toast.error('Failed to generate treatment prescription');
+      toast.error(getErrorMessage(err, 'Failed to generate treatment prescription'));
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data load from the API
     fetchPrescription();
-    // Load catalogs
-    api.get('/treatment/pesticides').then(res => setPesticidesList(res.data.pesticides)).catch(() => {});
+    // Load the banned-chemicals catalog
     api.get('/treatment/banned-list').then(res => setBannedList(res.data.banned_chemicals)).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once on mount; the handler is recreated every render
   }, []);
 
   const handleFormChange = (e) => {
@@ -63,7 +64,7 @@ export const TreatmentAdvisor = () => {
       const res = await api.post('/treatment/safety-check', { chemical_name: safetyQuery });
       setSafetyResult(res.data);
     } catch (err) {
-      toast.error('Safety verification failed.');
+      toast.error(getErrorMessage(err, 'Safety verification failed.'));
     } finally {
       setCheckingSafety(false);
     }

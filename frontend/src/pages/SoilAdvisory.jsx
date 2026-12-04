@@ -72,11 +72,11 @@ export const SoilAdvisory = () => {
     }
   };
 
+  // farmAcres is already initialised from the active farm, so the first advisory uses it.
   useEffect(() => {
-    if (activeFarm?.area_acres) {
-      setFarmAcres(activeFarm.area_acres);
-    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data load from the API
     handleFetchAdvisory();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once on mount; the handler is recreated every render
   }, []);
 
   const getScoreColor = (score) => {

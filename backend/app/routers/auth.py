@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import User
 from app.schemas import (
-    UserRegister, UserLogin, Token, UserResponse, UserUpdate, MessageResponse
+    UserRegister, UserLogin, Token, UserResponse, UserUpdate
 )
 from app.utils.auth import (
     hash_password, verify_password, create_access_token, get_current_user

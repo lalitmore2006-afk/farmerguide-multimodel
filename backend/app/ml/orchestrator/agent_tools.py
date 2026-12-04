@@ -87,8 +87,8 @@ def _jsonable(value: Any) -> Any:
     if hasattr(value, "item"):  # numpy scalar
         try:
             return _jsonable(value.item())
-        except Exception:
-            pass
+        except (TypeError, ValueError, AttributeError):
+            pass  # not a scalar after all; fall back to str() below
     return str(value)
 
 

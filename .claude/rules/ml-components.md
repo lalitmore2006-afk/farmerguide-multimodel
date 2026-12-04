@@ -15,6 +15,7 @@ Each package's `__init__.py` defines its public API, and the singletons are crea
   - A Hugging Face ViT `kimcomehome/plantvillage-vit-leaf-disease` (38 PlantVillage classes), run on CUDA if available, otherwise CPU.
   - Weights load first from `weights/plantvillage_vit/`. If that fails, it downloads from the Hugging Face Hub. If both fail, `model=None` and `has_trained_weights=False`.
   - Predicted labels come from `model.config.id2label`; `classes.py` (`DISEASE_CLASSES`, `DISEASE_METADATA`) supplies the treatment metadata. Keep the two in sync.
+  - `check_foliar_presence` **fails closed**: if the analysis errors, it returns `(False, 0.0)`.
   - **Out-of-distribution (OOD) guardrail:** `is_valid_leaf = confidence >= 0.35 and normalized_entropy <= 0.65 and foliar_ratio >= 0.10`. `check_foliar_presence` computes the foliar ratio by counting leaf-coloured pixels in HSV. When an image is rejected, it must not return a diagnosis or a treatment.
 - **Crop recommendation** (`crop_recommendation/model.py`, singleton `crop_recommender`):
   - A soft-voting ensemble of RandomForest and XGBoost, unpickled from `trained_models/crop_recommendation/crop_model.pkl` (keys `model`, `label_encoder`, `class_names`, `accuracy`).
@@ -24,7 +25,7 @@ Each package's `__init__.py` defines its public API, and the singletons are crea
 ## Rule-based engines (not ML)
 - `treatment_advisor`: `TreatmentAdvisor.check_chemical_safety` and `recommend_treatment`, over the `APPROVED_PESTICIDES`, `ORGANIC_REMEDIES` and `BANNED_CHEMICALS` dicts. Look up dict entries with `.get()`, because past KeyErrors came from inconsistent keys.
 - `soil_advisory`: `evaluate_soil_health` and `calculate_fertilizer_advisory`, using ICAR benchmarks. Deficits are converted into bags of Urea (45 kg), DAP (50 kg) and MOP (50 kg).
-- `growth_guide`: the `CROP_GROWTH_GUIDES` dict covers only **tomato, potato and rice**. `get_growth_schedule` silently falls back to tomato for any other crop.
+- `growth_guide`: the `CROP_GROWTH_GUIDES` dict covers only **tomato, potato and rice**. `get_growth_schedule` still falls back to tomato internally, so callers must resolve the crop first. `POST /growth-guide/schedule` resolves the crop with `agent_tools.resolve_guide_crop`, the same rule the chat agent uses: key, display name or alias, never a substring. It returns 404 for an unsupported crop and 422 for a non-ISO `sowing_date`, and "today" is `today_in_india()` (UTC+05:30).
 
 ## Orchestrator (`orchestrator/`)
 - `intent_analyzer.analyze_user_query` is keyword and regex based (a crop is resolved from history only from the farmer's user-role messages, never from assistant answers), using word-boundary matching with an explicit tie-break order. It returns `intent`, `entities` and `intent_confidence`; the confidence is a heuristic, not a probability.

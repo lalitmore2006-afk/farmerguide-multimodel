@@ -1,6 +1,6 @@
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict
 from app.ml.soil_advisory.database import SOIL_BENCHMARKS, CROP_RDF, FERTILIZERS
 from app.ml.soil_advisory.engine import evaluate_soil_health, calculate_fertilizer_advisory
 

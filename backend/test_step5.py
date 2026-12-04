@@ -17,7 +17,7 @@ if sys.platform == "win32":
 
 import testing_env  # noqa: F401  (must precede app imports: throwaway DB, no LLM keys)
 from app.main import app
-from app.ml.soil_advisory.database import SOIL_BENCHMARKS, CROP_RDF, FERTILIZERS
+from app.ml.soil_advisory.database import SOIL_BENCHMARKS
 from app.ml.soil_advisory.engine import evaluate_soil_health, calculate_fertilizer_advisory
 
 client = TestClient(app)
@@ -91,7 +91,7 @@ class TestStep5SoilAdvisory(unittest.TestCase):
         bags_dict = {b["fertilizer"]: b["bags"] for b in plan_a["bags"]}
         
         # Verify bags are positive integers
-        for name, count in bags_dict.items():
+        for count in bags_dict.values():
             self.assertGreater(count, 0)
         
         # Verify split schedule has basal + top dressing splits

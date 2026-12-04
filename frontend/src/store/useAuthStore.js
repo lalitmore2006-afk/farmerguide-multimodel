@@ -8,13 +8,13 @@ const getStoredUser = () => {
     if (raw && raw !== 'undefined' && raw !== 'null') {
       return JSON.parse(raw);
     }
-  } catch (e) {
+  } catch {
     localStorage.removeItem('agrimind_user');
   }
   return null;
 };
 
-export const useAuthStore = create((set, get) => ({
+export const useAuthStore = create((set) => ({
   user: getStoredUser(),
   token: localStorage.getItem('agrimind_token') || null,
   isAuthenticated: !!localStorage.getItem('agrimind_token'),

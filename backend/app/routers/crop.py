@@ -3,6 +3,8 @@ AgriMind AI — Crop Recommendation API Router
 Provides multi-model crop suitability ranking, farm-profile auto-filling, and economic profitability analysis.
 """
 
+import logging
+
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
@@ -12,6 +14,8 @@ from app.models import User, Farm
 from app.utils.auth import get_current_user
 from app.schemas import CropRecommendationRequest
 from app.ml.crop_recommendation import crop_recommender, CROP_CATALOG, calculate_profitability
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/crop", tags=["Crop Recommendation (Ensemble ML)"])
 
@@ -49,10 +53,11 @@ def recommend_crops(
         )
         return results
     except Exception as e:
+        logger.exception("Crop recommendation failed")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Crop recommendation failure: {str(e)}"
-        )
+            detail="Crop recommendation failed. Please try again."
+        ) from e
 
 
 @router.get("/from-farm/{farm_id}")

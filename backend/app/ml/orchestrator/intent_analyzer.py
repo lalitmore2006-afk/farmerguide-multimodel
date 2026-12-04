@@ -269,7 +269,6 @@ def analyze_user_query(
 
     # 8. Multi-Turn Coreference Resolution from Conversation History
     resolved_crop_from_history = None
-    resolved_disease_from_history = None
     # Only the farmer's own (user-role) messages count: an assistant answer can name crops the farmer
     # never chose (a list of supported crops, a substitute, a comparison).
     if not detected_crops and conversation_history:
@@ -287,11 +286,9 @@ def analyze_user_query(
     # 9. Active Scan Integration (when leaf scan was uploaded)
     scan_crop = None
     scan_disease = None
-    scan_confidence = None
     if active_scan:
         scan_crop = (active_scan.get("crop") or active_scan.get("crop_detected", "")).lower()
         scan_disease = active_scan.get("disease") or active_scan.get("disease_detected", "")
-        scan_confidence = active_scan.get("confidence")
         if scan_crop and scan_crop not in detected_crops:
             detected_crops.insert(0, scan_crop)
 

@@ -4,13 +4,17 @@ Provides certified chemical and organic disease treatments, spray tank dosage ca
 and banned chemical safety checks.
 """
 
+import logging
+
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from app.ml.treatment_advisor import (
     treatment_advisor, APPROVED_PESTICIDES, ORGANIC_REMEDIES, BANNED_CHEMICALS
 )
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/treatment", tags=["Treatment & Pesticide Advisor"])
 
@@ -41,10 +45,11 @@ def recommend_treatment(data: TreatmentRequest):
         )
         return prescription
     except Exception as e:
+        logger.exception("Treatment recommendation failed")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Treatment engine error: {str(e)}"
-        )
+            detail="Treatment recommendation failed. Please try again."
+        ) from e
 
 
 @router.post("/safety-check")

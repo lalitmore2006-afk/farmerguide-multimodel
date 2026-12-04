@@ -8,13 +8,11 @@ import sys
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
-import os
-from pathlib import Path
 import pickle
 import numpy as np
 
 from app.config import CROP_MODEL_PATH
-from app.ml.crop_recommendation.metadata import CROP_CATALOG, calculate_profitability
+from app.ml.crop_recommendation.metadata import calculate_profitability
 
 
 class CropRecommender:
@@ -38,7 +36,7 @@ class CropRecommender:
                 self.class_names = artifacts["class_names"]
                 self.accuracy = artifacts.get("accuracy", 0.9864)
                 print(f"✅ Crop recommendation ensemble model loaded (Validated Accuracy: {self.accuracy * 100:.2f}%)")
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 — a bad model file must not stop the API; reported and model disabled
                 print(f"⚠️ Error loading crop recommendation model: {e}")
                 self.model = None
         else:

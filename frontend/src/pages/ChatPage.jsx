@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import api from '../services/api';
 import { getErrorMessage } from '../services/errors';
-import { useAuthStore } from '../store/useAuthStore';
 import { useFarmStore } from '../store/useFarmStore';
 import toast from 'react-hot-toast';
 import ReactMarkdown from 'react-markdown';
@@ -40,9 +39,9 @@ const markdownRemarkPlugins = [remarkGfm, remarkLineBreaks];
 // `node` is the syntax-tree node react-markdown passes to overrides; keep it off the DOM.
 const markdownComponents = {
   // External links open in a new tab without giving the opened page access to this one.
-  a: ({ node, ...props }) => <a {...props} target="_blank" rel="noopener noreferrer" />,
+  a: ({ node: _node, ...props }) => <a {...props} target="_blank" rel="noopener noreferrer" />,
   // Wide tables scroll sideways inside the bubble instead of stretching the chat layout.
-  table: ({ node, ...props }) => (
+  table: ({ node: _node, ...props }) => (
     <div className="chat-markdown-table-wrap">
       <table {...props} />
     </div>
@@ -64,8 +63,20 @@ const AssistantMarkdown = React.memo(function AssistantMarkdown({ content }) {
   );
 });
 
+// Neutral progress messages shown in order while waiting for the answer; the last one stays
+// until the answer arrives. They are not tied to real backend stages; the actual steps are
+// shown in each answer's Thought Process.
+const thinkingSteps = [
+  "🧠 Understanding your question…",
+  "🔎 Consulting AgriMind tools and knowledge…",
+  "✍️ Writing your answer…"
+];
+
+// Ids for optimistic messages shown before the server's real id arrives.
+let tempIdCounter = 0;
+const nextTempId = () => `temp-${++tempIdCounter}`;
+
 export const ChatPage = () => {
-  const { user } = useAuthStore();
   const { activeFarm } = useFarmStore();
 
   const [sessions, setSessions] = useState([]);
@@ -80,15 +91,6 @@ export const ChatPage = () => {
 
   const messagesEndRef = useRef(null);
   const fileInputRef = useRef(null);
-
-  // Neutral progress messages shown in order while waiting for the answer; the last one stays
-  // until the answer arrives. They are not tied to real backend stages; the actual steps are
-  // shown in each answer's Thought Process.
-  const thinkingSteps = [
-    "🧠 Understanding your question…",
-    "🔎 Consulting AgriMind tools and knowledge…",
-    "✍️ Writing your answer…"
-  ];
 
   // Suggested starter prompts
   const samplePrompts = [
@@ -123,13 +125,16 @@ export const ChatPage = () => {
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data load from the API
     fetchSessions();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once on mount; the handlers are recreated every render
   }, []);
 
   useEffect(() => {
     if (currentSessionId) {
       fetchMessages(currentSessionId);
     }
+     
   }, [currentSessionId]);
 
   useEffect(() => {
@@ -141,12 +146,9 @@ export const ChatPage = () => {
   useEffect(() => {
     let interval = null;
     if (loading) {
-      setThinkingStage(0);
       interval = setInterval(() => {
         setThinkingStage((prev) => (prev < thinkingSteps.length - 1 ? prev + 1 : prev));
       }, 850);
-    } else {
-      setThinkingStage(0);
     }
     return () => clearInterval(interval);
   }, [loading]);
@@ -158,7 +160,7 @@ export const ChatPage = () => {
       setCurrentSessionId(res.data.id);
       setMessages([]);
     } catch (err) {
-      toast.error('Failed to create new conversation');
+      toast.error(getErrorMessage(err, 'Failed to create new conversation'));
     }
   };
 
@@ -179,7 +181,7 @@ export const ChatPage = () => {
       }
       toast.success('Conversation deleted');
     } catch (err) {
-      toast.error('Failed to delete conversation');
+      toast.error(getErrorMessage(err, 'Failed to delete conversation'));
     }
   };
 
@@ -220,13 +222,14 @@ export const ChatPage = () => {
 
     // Optimistic local user message
     const tempUserMsg = {
-      id: 'temp-' + Date.now(),
+      id: nextTempId(),
       role: 'user',
       content: userMessageText,
       image_url: tempImagePreview,
       created_at: new Date().toISOString(),
     };
     setMessages(prev => [...prev, tempUserMsg]);
+    setThinkingStage(0);
     setLoading(true);
 
     try {

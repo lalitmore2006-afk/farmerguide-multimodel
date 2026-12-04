@@ -13,7 +13,7 @@ import testing_env  # noqa: F401  (must precede app imports: throwaway DB, no LL
 from app.main import app
 from app.database import init_db
 from app.ml.treatment_advisor import (
-    treatment_advisor, APPROVED_PESTICIDES, ORGANIC_REMEDIES, BANNED_CHEMICALS
+    APPROVED_PESTICIDES, ORGANIC_REMEDIES, BANNED_CHEMICALS
 )
 
 init_db()
@@ -71,7 +71,7 @@ def run_step3_tests():
     assert chem["tank_dosage_amount"] > 0
     # For 15L tank with 2.0g/L dosage = 30.0g
     assert chem["tank_dosage_amount"] == 30.0
-    print(f"✅ 5. Treatment prescription and dosage calculation passed:")
+    print("✅ 5. Treatment prescription and dosage calculation passed:")
     print(f"     • Prescribed: {chem['name']}")
     print(f"     • 15L Knapsack Tank Dosage: {chem['tank_dosage_text']}")
     print(f"     • Pre-Harvest Interval (PHI): {chem['pre_harvest_interval_days']} Days")

@@ -8,12 +8,12 @@ import sys
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 from fastapi.testclient import TestClient
 import testing_env  # noqa: F401  (must precede app imports: throwaway DB, no LLM keys)
 from app.main import app
 from app.database import init_db
-from app.ml.growth_guide import CROP_GROWTH_GUIDES, get_growth_schedule
+from app.ml.growth_guide import CROP_GROWTH_GUIDES, today_in_india
 
 init_db()
 client = TestClient(app)
@@ -47,7 +47,7 @@ def run_step4_tests():
     print("✅ 3. Full Package of Practices retrieval passed (Tomato: 6 stages).")
 
     # 4. Test Sowing Date Timeline Engine: Sowed 20 days ago -> Should be in Vegetative Stage
-    sowing_date_20_days_ago = (datetime.today() - timedelta(days=20)).date().isoformat()
+    sowing_date_20_days_ago = (today_in_india() - timedelta(days=20)).isoformat()
     res = client.post("/api/v1/growth-guide/schedule", json={
         "crop": "tomato",
         "sowing_date": sowing_date_20_days_ago
@@ -58,14 +58,14 @@ def run_step4_tests():
     assert sched["current_stage"] is not None
     assert sched["current_stage"]["stage_number"] == 3
     assert "Vegetative" in sched["current_stage"]["stage_name"]
-    print(f"✅ 4. Stage tracking engine passed:")
+    print("✅ 4. Stage tracking engine passed:")
     print(f"     • Sowing Date: {sched['sowing_date']} (Day {sched['days_elapsed']})")
     print(f"     • Current Active Stage: Stage {sched['current_stage']['stage_number']} — {sched['current_stage']['stage_name']}")
     print(f"     • Key Irrigation Task: {sched['current_stage']['irrigation_guidelines']}")
     print(f"     • Fertilizer Protocol: {sched['current_stage']['fertilizer_plan']}")
 
     # 5. Test Potato Timeline Engine: Sowed 40 days ago -> Should be in Tuber Initiation Stage (Stage 3)
-    sowing_date_40_days_ago = (datetime.today() - timedelta(days=40)).date().isoformat()
+    sowing_date_40_days_ago = (today_in_india() - timedelta(days=40)).isoformat()
     res = client.post("/api/v1/growth-guide/schedule", json={
         "crop": "potato",
         "sowing_date": sowing_date_40_days_ago
@@ -79,7 +79,7 @@ def run_step4_tests():
     # 6. Test Rice Timeline Engine
     res = client.post("/api/v1/growth-guide/schedule", json={
         "crop": "rice",
-        "sowing_date": datetime.today().date().isoformat()
+        "sowing_date": today_in_india().isoformat()
     })
     assert res.status_code == 200
     rice_sched = res.json()

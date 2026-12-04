@@ -5,7 +5,7 @@ and State Agricultural University (SAU) Package of Practices.
 """
 
 import math
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, Optional
 from app.ml.soil_advisory.database import SOIL_BENCHMARKS, CROP_RDF, FERTILIZERS
 
 HA_TO_ACRE = 2.47105

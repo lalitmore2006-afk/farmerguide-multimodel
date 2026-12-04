@@ -6,3 +6,14 @@ from app.routers.crop import router as crop_router
 from app.routers.treatment import router as treatment_router
 from app.routers.growth_guide import router as growth_guide_router
 from app.routers.soil_advisory import router as soil_advisory_router
+
+__all__ = [
+    "auth_router",
+    "farm_router",
+    "chat_router",
+    "disease_router",
+    "crop_router",
+    "treatment_router",
+    "growth_guide_router",
+    "soil_advisory_router",
+]

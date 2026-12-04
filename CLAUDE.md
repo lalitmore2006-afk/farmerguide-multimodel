@@ -56,7 +56,7 @@ npm run dev        # :5173; proxies /api and /uploads to 127.0.0.1:8000
 npm run build
 ```
 
-No linter, formatter or type checker is configured for either side. To check the frontend, run `npm run build`. To check the backend, import it with `python -c "import app.main"`, which also loads the models.
+Linters (Phase 2): the backend uses **ruff** (`backend/ruff.toml`, installed from `requirements-dev.txt`) and the frontend uses **ESLint** (`frontend/eslint.config.js`). Both must report zero findings. Run `python -m ruff check .` from `backend/` and `npm run lint` from `frontend/`. Neither side has a formatter or type checker. Also import the backend with `python -c "import app.main"` (this loads the models) and run `npm run build`.
 
 ## Architecture
 
@@ -104,6 +104,7 @@ Choose the tier by complexity. Don't invoke every subagent for every task: each 
 
 ### Verification in this project
 - **Backend:** with the venv active, run `python -c "import app.main"`, then the relevant tests from `.claude/rules/testing.md`. `python test_system_accuracy.py` is the main end-to-end check.
+- **Lint:** `python -m ruff check .` from `backend/` and `npm run lint` from `frontend/`; both must be clean.
 - **Frontend:** `npm run build`.
 - **API and integration:** exercise changed endpoints with `TestClient` tests, or with a running server (`--env-file .env`) and `/docs`. Check the cross-layer contracts in `architecture.md`.
 - **Database:**

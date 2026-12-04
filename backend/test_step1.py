@@ -11,7 +11,7 @@ if hasattr(sys.stdout, "reconfigure"):
 
 from PIL import Image
 from fastapi.testclient import TestClient
-import testing_env  # noqa: F401  (must precede app imports: throwaway DB, no LLM keys)
+import testing_env
 from app.main import app
 from app.database import init_db
 from app.ml.disease_detection import detector, DISEASE_CLASSES, DISEASE_METADATA
@@ -80,7 +80,7 @@ def run_step1_tests():
     assert "scan_id" in diag
     assert "image_url" in diag
     scan_id = diag["scan_id"]
-    print(f"✅ 4. Leaf diagnosis inference passed:")
+    print("✅ 4. Leaf diagnosis inference passed:")
     print(f"     • Crop: {diag['crop']}")
     print(f"     • Diagnosis: {diag['disease']}")
     print(f"     • Confidence: {diag['confidence_percentage']}")

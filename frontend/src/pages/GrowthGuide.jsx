@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import api from '../services/api';
-import { useFarmStore } from '../store/useFarmStore';
+import { getErrorMessage } from '../services/errors';
 import toast from 'react-hot-toast';
 import { 
   FiCalendar, FiCheckCircle, FiClock, FiAlertTriangle, 
@@ -9,12 +9,9 @@ import {
 import { RiSeedlingLine, RiPlantLine, RiMedicineBottleLine } from 'react-icons/ri';
 
 export const GrowthGuide = () => {
-  const { activeFarm } = useFarmStore();
-
   const [crop, setCrop] = useState('tomato');
-  // Default sowing date: 25 days ago to demonstrate active vegetative stage
-  const defaultDate = new Date(Date.now() - 25 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-  const [sowingDate, setSowingDate] = useState(defaultDate);
+  // Default sowing date: today (local date), until the farmer picks the real one.
+  const [sowingDate, setSowingDate] = useState(() => new Date().toLocaleDateString('en-CA'));
   const [loading, setLoading] = useState(false);
   const [schedule, setSchedule] = useState(null);
   const [selectedStageIndex, setSelectedStageIndex] = useState(0);
@@ -31,14 +28,16 @@ export const GrowthGuide = () => {
       const activeIdx = res.data.stages.findIndex(s => s.is_current);
       setSelectedStageIndex(activeIdx >= 0 ? activeIdx : 0);
     } catch (err) {
-      toast.error('Failed to load crop growth schedule');
+      toast.error(getErrorMessage(err, 'Failed to load crop growth schedule'));
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial data load from the API
     fetchSchedule(crop, sowingDate);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once on mount; later loads come from the change handlers
   }, []);
 
   const handleCropChange = (e) => {
@@ -102,6 +101,10 @@ export const GrowthGuide = () => {
           </div>
         </div>
       </div>
+
+      {loading && !schedule && (
+        <p role="status" style={{ color: 'var(--text-secondary)' }}>Loading growth schedule…</p>
+      )}
 
       {schedule && (
         <>

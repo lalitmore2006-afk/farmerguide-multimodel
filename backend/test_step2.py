@@ -9,7 +9,7 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
 from fastapi.testclient import TestClient
-import testing_env  # noqa: F401  (must precede app imports: throwaway DB, no LLM keys)
+import testing_env
 from app.main import app
 from app.database import init_db
 from app.ml.crop_recommendation import crop_recommender, CROP_CATALOG
@@ -68,7 +68,7 @@ def run_step2_tests():
     top_crop = rec_data["recommendations"][0]
     assert top_crop["crop_key"] == "rice", f"Expected 'rice', got {top_crop['crop_key']}"
     assert top_crop["estimated_net_profit_rs"] > 0
-    print(f"✅ 5. Paddy suitability test passed:")
+    print("✅ 5. Paddy suitability test passed:")
     print(f"     • Top Pick: {top_crop['crop']} ({top_crop['confidence_percentage']})")
     print(f"     • Season: {top_crop['season']}")
     print(f"     • 5-Acre Projected Revenue: Rs. {top_crop['estimated_revenue_rs']:,.0f}")
