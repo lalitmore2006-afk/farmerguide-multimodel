@@ -28,7 +28,7 @@ CROP_GROWTH_GUIDES = {
                 ],
                 "irrigation_guidelines": "Pre-soak raised beds thoroughly 24 hours before transplanting to ensure uniform moisture.",
                 "fertilizer_plan": "Basal application: 25% of total N (approx 30 kg Urea) + 100% P (Single Super Phosphate 150 kg) + 50% K (MOP 40 kg) per acre.",
-                "pest_vigilance": "Scout for cutworms and soil grubs. Drench bed with Chlorpyrifos or Metarhizium if termite history exists.",
+                "pest_vigilance": "Scout for cutworms and soil grubs. Drench bed with Metarhizium if termite history exists; for any chemical drench, ask your local KVK or agriculture officer for a product registered for tomato.",
                 "common_mistakes_to_avoid": "Do not transplant in dry, un-irrigated beds. Avoid fresh un-decomposed cow dung which causes termite attack."
             },
             {
@@ -116,7 +116,7 @@ CROP_GROWTH_GUIDES = {
         "seed_rate": "12 - 15 quintals/acre of certified medium-sized whole tubers (35 - 45 grams each)",
         "spacing": "60 cm (ridge to ridge) x 20 cm (tuber to tuber)",
         "sowing_depth": "7 - 10 cm deep into loose ridges",
-        "seed_treatment": "Dip sprouted tubers in Emisan-6 (Methoxyethyl mercury chloride) @ 0.25% or Trichoderma @ 10 g/L for 10 minutes.",
+        "seed_treatment": "Use certified disease-free seed tubers. Dip sprouted tubers in Trichoderma @ 10 g/L for 10 minutes.",
         "stages": [
             {
                 "stage_number": 1,
@@ -231,7 +231,7 @@ CROP_GROWTH_GUIDES = {
                 ],
                 "irrigation_guidelines": "Keep nursery bed saturated; puddle main field with 5 cm standing water.",
                 "fertilizer_plan": "Basal in main field: 30% total Nitrogen + 100% Phosphorus (SSP 150 kg) + 50% Potash (MOP 40 kg) + Zinc Sulphate 10 kg/acre.",
-                "pest_vigilance": "Apply Carbofuran or Phorate nursery granules if gall midge or stem borer is endemic.",
+                "pest_vigilance": "If gall midge or stem borer is endemic, collect and destroy stem borer egg masses in the nursery and ask your local KVK or agriculture officer for a nursery treatment registered for rice.",
                 "common_mistakes_to_avoid": "Omitting Zinc Sulphate causes severe 'Khaira disease' (zinc deficiency bronzing) at Day 20."
             },
             {

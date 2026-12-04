@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import api from '../services/api';
+import { getErrorMessage } from '../services/errors';
 import { useFarmStore } from '../store/useFarmStore';
 import toast from 'react-hot-toast';
 import {
@@ -65,8 +66,7 @@ export const SoilAdvisory = () => {
       setResult(res.data);
       toast.success('Soil health analysis & fertilizer schedule updated!');
     } catch (err) {
-      const msg = err.response?.data?.detail || 'Failed to generate soil advisory.';
-      toast.error(msg);
+      toast.error(getErrorMessage(err, 'Failed to generate soil advisory.'));
     } finally {
       setLoading(false);
     }

@@ -15,6 +15,7 @@ if sys.platform == "win32":
     except AttributeError:
         pass
 
+import testing_env  # noqa: F401  (must precede app imports: throwaway DB, no LLM keys)
 from app.main import app
 from app.ml.soil_advisory.database import SOIL_BENCHMARKS, CROP_RDF, FERTILIZERS
 from app.ml.soil_advisory.engine import evaluate_soil_health, calculate_fertilizer_advisory

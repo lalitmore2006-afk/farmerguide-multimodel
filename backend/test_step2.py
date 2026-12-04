@@ -9,6 +9,7 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
 from fastapi.testclient import TestClient
+import testing_env  # noqa: F401  (must precede app imports: throwaway DB, no LLM keys)
 from app.main import app
 from app.database import init_db
 from app.ml.crop_recommendation import crop_recommender, CROP_CATALOG
@@ -33,7 +34,8 @@ def run_step2_tests():
     assert len(CROP_CATALOG) == 22, f"Expected 22 crops in catalog, got {len(CROP_CATALOG)}"
     print(f"✅ 3. Agronomic catalog verified ({len(CROP_CATALOG)} crops).")
 
-    # 3. Authenticate test farmer
+    # 3. Authenticate test farmer (registered first: the test DB starts empty)
+    testing_env.ensure_test_farmer(client)
     login_res = client.post("/api/v1/auth/login", json={
         "email": "farmer_test@agrimind.ai",
         "password": "strongpassword123"

@@ -11,7 +11,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 PROJECT_ROOT = BASE_DIR.parent
 DATA_DIR = BASE_DIR / "data"
 TRAINED_MODELS_DIR = BASE_DIR / "trained_models"
-UPLOAD_DIR = BASE_DIR / "uploads"
+# UPLOAD_DIR can be overridden (the test suite points it at a throwaway folder).
+UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR") or (BASE_DIR / "uploads")).resolve()
 
 # Create directories if they don't exist
 for d in [DATA_DIR, TRAINED_MODELS_DIR, UPLOAD_DIR]:
@@ -64,3 +65,48 @@ WEATHER_API_BASE_URL = "https://api.openweathermap.org/data/2.5"
 # ─── Upload Limits ────────────────────────────────────────────────────────────
 MAX_UPLOAD_SIZE_MB = 10
 ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+
+# ─── LLM Orchestration & Fallback Settings ────────────────────────────────────
+# Nothing calls load_dotenv: start uvicorn with `--env-file .env` to supply these.
+# LLM_PROVIDER_ORDER: providers tried in turn for each chat answer (comma-separated; empty = default).
+# Only providers with a usable API key (not empty, not a template value like "your_api_key") are used.
+# groq and gemini are free tiers; openai is a PAID API and is used only when it is listed here.
+# Unknown names are ignored (reported at startup). Known names: groq, gemini, openai.
+_DEFAULT_LLM_PROVIDER_ORDER = "groq,gemini"
+LLM_PROVIDER_ORDER = list(dict.fromkeys(
+    name.strip().lower()
+    for name in (os.getenv("LLM_PROVIDER_ORDER") or _DEFAULT_LLM_PROVIDER_ORDER).split(",")
+    if name.strip()
+))
+# LLM_PROVIDER and LLM_FALLBACK_ENABLED (the settings before LLM_PROVIDER_ORDER) are no longer read:
+# honouring the old template values (gemini only, no fallback) would silently leave Groq unused.
+# Their names are kept only so startup can say they are ignored.
+LEGACY_LLM_SETTINGS_PRESENT = [name for name in ("LLM_PROVIDER", "LLM_FALLBACK_ENABLED") if os.getenv(name)]
+
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
+GROQ_MODEL = os.getenv("GROQ_MODEL") or "openai/gpt-oss-120b"
+_groq_base_url = (os.getenv("GROQ_BASE_URL") or "").strip().rstrip("/")
+# The key is sent to this URL, so only an https URL is accepted.
+GROQ_BASE_URL = _groq_base_url if _groq_base_url.startswith("https://") else "https://api.groq.com/openai/v1"
+# reasoning_effort for Groq reasoning models (gpt-oss): low | medium | high. "none" sends no reasoning
+# fields at all (for Groq models without reasoning support). Empty or unknown values mean low.
+_groq_effort = (os.getenv("GROQ_REASONING_EFFORT") or "low").strip().lower()
+GROQ_REASONING_EFFORT = "" if _groq_effort == "none" else (
+    _groq_effort if _groq_effort in ("low", "medium", "high") else "low")
+# Output cap for Groq (the free plan allows 8K tokens per minute across all requests); the smaller of
+# this and LLM_MAX_OUTPUT_TOKENS is sent as max_completion_tokens.
+GROQ_MAX_COMPLETION_TOKENS = max(256, int(os.getenv("GROQ_MAX_COMPLETION_TOKENS") or "1024"))
+
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL") or "gemini-3.8-flash"
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
+OPENAI_MODEL = os.getenv("OPENAI_MODEL") or "gpt-6-luna"
+LLM_TIMEOUT_SECONDS = float(os.getenv("LLM_TIMEOUT_SECONDS", "25.0"))
+LLM_MAX_RETRIES = int(os.getenv("LLM_MAX_RETRIES", "2"))
+
+# Chat agent limits: tool-calling rounds per provider, total time budget per answer,
+# and the output token cap sent to both providers. Clamped to sane minimums.
+LLM_AGENT_MAX_TOOL_ROUNDS = max(1, int(os.getenv("LLM_AGENT_MAX_TOOL_ROUNDS", "4")))
+LLM_AGENT_TIME_BUDGET_SECONDS = max(1.0, float(os.getenv("LLM_AGENT_TIME_BUDGET_SECONDS", "60")))
+LLM_MAX_OUTPUT_TOKENS = max(256, int(os.getenv("LLM_MAX_OUTPUT_TOKENS", "4096")))
+

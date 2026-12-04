@@ -1,0 +1,29 @@
+---
+paths:
+  - "backend/test_*.py"
+---
+
+# Backend tests
+
+All test files live directly in `backend/` and must be run from there with the venv active (Python 3.11). Every file uses `fastapi.testclient.TestClient(app)`, so importing a test file loads the ViT and crop models.
+
+| File | Style | How to run | Covers |
+|---|---|---|---|
+| `test_step0.py`–`test_step4.py` | Script: `run_stepN_tests()` with asserts and prints. pytest collects **nothing** from them. | `python test_stepN.py` | 0: auth, farms, chat shell. 1: disease. 2: crop. 3: treatment. 4: growth guide. |
+| `test_step5.py` | `unittest.TestCase` | `python -m pytest test_step5.py` or `python test_step5.py` | Soil and fertilizer engine and its API |
+| `test_system_accuracy.py` | pytest, with a `token` fixture. It can also run as a script. | `python -m pytest test_system_accuracy.py -v` | Chat orchestrator scenarios, real ViT inference, OOD rejection |
+| `test_llm_orchestrator.py` | pytest, with LLM HTTP calls mocked through `unittest.mock.patch` | `python -m pytest test_llm_orchestrator.py::<test_name> -v` | Provider fallback, the unconfigured-LLM path, coreference, scan linking, latency, session isolation |
+| `test_llm_providers.py` | pytest; HTTP mocked | `python -m pytest test_llm_providers.py -v` | Groq/OpenAI-compatible round trips, provider order and config, 429 cooldown and recovery, placeholder keys, key redaction, startup status |
+| `test_chat_agent.py` | pytest; `httpx.Client.post` mocked, providers pinned | `python -m pytest test_chat_agent.py -v` | Tool-calling agent: Gemini/OpenAI round trips, agent loop limits and fallback, tools, banned-chemical guardrail, deterministic path, `/chat/message` API |
+
+## Isolation, side effects and fixtures
+- **Every test file must `import testing_env` before any `app` import** (pytest also loads it via `backend/conftest.py`, which refuses to run if the app is bound to the real DB). `testing_env.py`:
+  - sets `DATABASE_URL` and `UPLOAD_DIR` to a throwaway folder `backend/.test_runtime/run-<pid>/` (gitignored), created fresh per test process so parallel runs don't collide;
+  - blanks `GROQ_API_KEY`, `GEMINI_API_KEY` and `OPENAI_API_KEY` (and `verify_isolation()` refuses to run if any is set), so no test can make a live LLM call;
+  - provides `ensure_test_farmer(client)` to register `farmer_test@agrimind.ai` / `strongpassword123` in the empty DB.
+- Tests therefore no longer write to `backend/agrimind.db` or `backend/uploads/` (verified by file hash before/after a full run).
+- `test_system_accuracy.py` still *reads* fixture images from the **gitignored** `backend/uploads/`: `sample_tomato_early_blight.jpg` and `6a9b1511-f74d-459f-b130-a94216f33538.jpeg`. Don't delete files in `uploads/`. On a fresh clone, these disease tests fail because the images are missing.
+- Chat tests exercise the no-LLM path unless they mock `httpx` and pin `llm_service.providers_in_order`, as `test_chat_agent.py` does.
+
+## Reporting
+State which files were run and the exact pass/fail output. `project_status.md` §9 asks that test results be recorded there.

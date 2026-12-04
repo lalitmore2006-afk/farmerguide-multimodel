@@ -9,6 +9,7 @@ BANNED_CHEMICALS = {
     "endosulfan": {
         "chemical": "Endosulfan",
         "trade_names": ["Thiodan", "Endocel", "Hildan"],
+        "aliases": ["Endosulphan", "एंडोसल्फान", "एन्डोसल्फान"],
         "status": "Strictly Banned Globally & in India",
         "reason": "Extreme environmental persistence, endocrine disruption, and congenital disorders (Supreme Court ban).",
         "hazard_category": "Red Label (Extremely Toxic)",
@@ -22,6 +23,7 @@ BANNED_CHEMICALS = {
     "monocrotophos": {
         "chemical": "Monocrotophos",
         "trade_names": ["Nuvacron", "Monocil", "Phoskill"],
+        "aliases": ["Monocrotofos", "मोनोक्रोटोफॉस", "मोनोक्रोटोफास", "नुवाक्रॉन"],
         "status": "Banned on Vegetables in India",
         "reason": "High acute mammalian neurotoxicity and acute bird/bee mortality.",
         "hazard_category": "Red Label (Highly Toxic)",
@@ -35,6 +37,7 @@ BANNED_CHEMICALS = {
     "carbofuran": {
         "chemical": "Carbofuran",
         "trade_names": ["Furadan 3G", "Carbofur"],
+        "aliases": ["कार्बोफ्यूरान", "कार्बोफुरान", "फ्यूराडान"],
         "status": "Banned / Withdrawn in India",
         "reason": "Systemic cholinesterase inhibitor causing high acute wildlife and ground water toxicity.",
         "hazard_category": "Red Label (Extremely Toxic)",
@@ -47,6 +50,7 @@ BANNED_CHEMICALS = {
     "methyl parathion": {
         "chemical": "Methyl Parathion",
         "trade_names": ["Metacid 50", "Folidol"],
+        "aliases": ["Parathion-methyl", "मिथाइल पैराथियान", "मिथाइल पैराथियॉन"],
         "status": "Banned in India",
         "reason": "Extremely dangerous organophosphate with severe worker exposure mortality risks.",
         "hazard_category": "Red Label",
@@ -59,6 +63,7 @@ BANNED_CHEMICALS = {
     "dichlorvos": {
         "chemical": "Dichlorvos (DDVP)",
         "trade_names": ["Nuvan", "Vapona", "Doom"],
+        "aliases": ["DDVP", "Dichlorovos", "डाइक्लोरवॉस", "डाइक्लोरवास", "डीडीवीपी", "नुवान"],
         "status": "Banned for Domestic & Most Crop Applications",
         "reason": "High inhalation vapor toxicity and suspected carcinogenicity.",
         "hazard_category": "Yellow Label",
@@ -71,6 +76,7 @@ BANNED_CHEMICALS = {
     "paraquat": {
         "chemical": "Paraquat Dichloride",
         "trade_names": ["Gramoxone", "Uniquat"],
+        "aliases": ["पैराक्वाट", "पेराक्वाट", "ग्रामोक्सोन"],
         "status": "Severely Restricted",
         "reason": "Fatal if ingested; causes progressive pulmonary fibrosis with no known antidote.",
         "hazard_category": "Red Label",
@@ -83,6 +89,7 @@ BANNED_CHEMICALS = {
     "phorate": {
         "chemical": "Phorate 10G",
         "trade_names": ["Thimet 10G", "Foratox"],
+        "aliases": ["फोरेट", "थिमेट"],
         "status": "Banned in India",
         "reason": "Severe neurotoxic granular chemical posing life-threatening risks to applicators.",
         "hazard_category": "Red Label",
@@ -95,6 +102,7 @@ BANNED_CHEMICALS = {
     "phosphamidon": {
         "chemical": "Phosphamidon",
         "trade_names": ["Dimecron"],
+        "aliases": ["फॉस्फामिडॉन", "फास्फामिडान"],
         "status": "Banned in India",
         "reason": "Organophosphate with rapid systemic poisoning danger.",
         "hazard_category": "Red Label",
@@ -107,6 +115,7 @@ BANNED_CHEMICALS = {
     "chlorpyrifos": {
         "chemical": "Chlorpyrifos (Restricted)",
         "trade_names": ["Dursban", "Radar"],
+        "aliases": ["Chlorpyriphos", "Chloropyrifos", "क्लोरपायरीफॉस", "क्लोरपाइरीफॉस", "क्लोरपायरीफास", "डर्सबान"],
         "status": "Restricted / Phased-out on food crops",
         "reason": "Developmental neurotoxicity concerns in children and long-term aquatic hazard.",
         "hazard_category": "Yellow Label",
@@ -114,6 +123,19 @@ BANNED_CHEMICALS = {
         "safe_alternatives": [
             "Fipronil 5% SC (30 ml per 15L pump)",
             "Steinernema feltiae beneficial entomopathogenic nematodes"
+        ]
+    },
+    "memc": {
+        "chemical": "MEMC (Methoxy Ethyl Mercury Chloride)",
+        "trade_names": ["Emisan-6", "Emisan"],
+        "aliases": ["Methoxy Ethyl Mercury Chloride", "Methoxyethyl Mercury Chloride"],
+        "status": "Banned in India (manufacture, import and use)",
+        "reason": "Organo-mercury seed dressing: mercury is highly toxic and persists in soil and food chains.",
+        "hazard_category": "Red Label (Extremely Toxic)",
+        "notification_ref": "MoAFW Notification S.O. 3951(E) dated 8 August 2018",
+        "safe_alternatives": [
+            "Trichoderma bio-fungicide seed/tuber treatment (dose as on the product label)",
+            "Certified disease-free seed tubers / seed from an approved source"
         ]
     }
 }

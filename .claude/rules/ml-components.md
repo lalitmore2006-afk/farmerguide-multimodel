@@ -1,0 +1,84 @@
+---
+paths:
+  - "backend/app/ml/**"
+  - "backend/ml_training/**"
+  - "backend/trained_models/**"
+  - "backend/data/**"
+---
+
+# AI / ML components
+
+Each package's `__init__.py` defines its public API, and the singletons are created when the module is imported.
+
+## Real ML models
+- **Disease detection** (`disease_detection/model.py`, singleton `detector`):
+  - A Hugging Face ViT `kimcomehome/plantvillage-vit-leaf-disease` (38 PlantVillage classes), run on CUDA if available, otherwise CPU.
+  - Weights load first from `weights/plantvillage_vit/`. If that fails, it downloads from the Hugging Face Hub. If both fail, `model=None` and `has_trained_weights=False`.
+  - Predicted labels come from `model.config.id2label`; `classes.py` (`DISEASE_CLASSES`, `DISEASE_METADATA`) supplies the treatment metadata. Keep the two in sync.
+  - **Out-of-distribution (OOD) guardrail:** `is_valid_leaf = confidence >= 0.35 and normalized_entropy <= 0.65 and foliar_ratio >= 0.10`. `check_foliar_presence` computes the foliar ratio by counting leaf-coloured pixels in HSV. When an image is rejected, it must not return a diagnosis or a treatment.
+- **Crop recommendation** (`crop_recommendation/model.py`, singleton `crop_recommender`):
+  - A soft-voting ensemble of RandomForest and XGBoost, unpickled from `trained_models/crop_recommendation/crop_model.pkl` (keys `model`, `label_encoder`, `class_names`, `accuracy`).
+  - It is trained by `ml_training/train_crop_model.py` on `data/crop_recommendation.csv`, which `data/build_crop_dataset.py` generates (2,200 rows, 22 crops).
+  - `metadata.py` (`CROP_CATALOG`, `calculate_profitability`) holds **static** prices, costs and yields.
+
+## Rule-based engines (not ML)
+- `treatment_advisor`: `TreatmentAdvisor.check_chemical_safety` and `recommend_treatment`, over the `APPROVED_PESTICIDES`, `ORGANIC_REMEDIES` and `BANNED_CHEMICALS` dicts. Look up dict entries with `.get()`, because past KeyErrors came from inconsistent keys.
+- `soil_advisory`: `evaluate_soil_health` and `calculate_fertilizer_advisory`, using ICAR benchmarks. Deficits are converted into bags of Urea (45 kg), DAP (50 kg) and MOP (50 kg).
+- `growth_guide`: the `CROP_GROWTH_GUIDES` dict covers only **tomato, potato and rice**. `get_growth_schedule` silently falls back to tomato for any other crop.
+
+## Orchestrator (`orchestrator/`)
+- `intent_analyzer.analyze_user_query` is keyword and regex based (a crop is resolved from history only from the farmer's user-role messages, never from assistant answers), using word-boundary matching with an explicit tie-break order. It returns `intent`, `entities` and `intent_confidence`; the confidence is a heuristic, not a probability.
+  - Intents: crop_recommendation, disease_diagnosis, soil_fertilizer, pesticide_treatment, growth_guide, market_economics, weather_irrigation (handled by the general handler with an honest "no live weather" note), general_agronomy (the catch-all).
+- `thinking_engine.AgriculturalOrchestrator.process_query` works in two paths, keeping response contract 1 (`architecture.md`):
+  - **Agent path** (a provider is available): an LLM tool-calling loop over `agent_tools.py`, with seven validated, read-only tools wrapping the engines.
+    - At most `LLM_AGENT_MAX_TOOL_ROUNDS` rounds, and the last round runs with tools off.
+    - A time budget of `LLM_AGENT_TIME_BUDGET_SECONDS`, and at most 12 tool calls per answer.
+    - History is the last 6 messages, each capped at 800 characters.
+    - The app context goes in a block marked with a per-request nonce, and the farm name is never sent.
+    - The `FOLLOW_UPS:` line is parsed into `suggested_actions`; without it, a bare last line of at least two `|`-separated questions (each ending in `?`, ASCII or full-width, optionally followed by a danda) is used the same way. A Markdown table row never counts.
+    - When the farmer's message states an area (`extract_acreage`), the context block adds "Area stated in this message: N acres (overrides the farm profile)", and the prompt tells the model to call the tools again when a quantity or the crop changes.
+    - **Grounding check** (`orchestrator/grounding.py`, run on every agent answer before it is accepted):
+      - Quantities: each number attached to kg, g, quintal, tonne, ml, litre, bags, ₹/Rs/rupees (lakh, crore, thousand applied) or %, including Devanagari digits and common Hindi/Marathi unit words, must match a number in this run's tool results, the farmer's message or the app context block. Allowed: ha↔acre, fraction→%, a unit change implied by the answer's unit (kg↔g/quintal/tonne, L↔ml), tool bag count × 45/50 kg, and rounding (floor/ceil, 1–2 decimals, 2–3 significant figures, 0.5 %). Never two conversions chained, and no model arithmetic (sums, per-acre splits). Always allowed: 45/50 kg (bag sizes), 15 L (knapsack), 1 kg/1 L.
+      - Not checked, to avoid false positives: numbers without those units (dates, days after sowing, step counts, °C, cm, acres/ha areas) and % next to humidity, moisture, germination, flowering or cover words.
+      - Chemicals: active ingredients and remedy names from `APPROVED_PESTICIDES`/`ORGANIC_REMEDIES`, plus the curated `COMMON_PESTICIDE_TERMS` (classes such as triazole and strobilurin, common actives), must appear in this run's tool results. A banned chemical also counts as grounded if the farmer's message names it. Nutrient words (sulphur, copper, zinc) are excluded.
+      - On failure: one corrective user turn to the same provider ("AgriMind check: these … are not from any tool result … call the right tool or remove them"), if a round and budget remain. A second failure, or no round left, discards the answer and the **deterministic path** answers; the next provider is not tried. Each outcome is a "Grounding check" thought.
+      - It is a heuristic: a coincidental match with any tool number lets an invented figure through (measured: 9–32 % of random integers match a real tool result), and chemicals outside the vocabulary are not detected.
+    - Internal tool names (`check_pesticide_safety`, …) in the answer and follow-ups are replaced with plain words ("AgriMind pesticide safety check"), with a thought when any were replaced.
+  - **Deterministic path** (no provider, all providers failed or in cooldown, the budget ran out, or the answer was empty): the `_reason_<intent>` handlers. Each returns `(result_dict, models_used)`, with `advisory_markdown` required.
+    - The handlers never substitute another crop and never show generic doses.
+    - Rule answers have `confidence=None`, and `models_used` lists only the engines that actually ran.
+  - **On both paths:**
+    - `_validate_guardrails` uses `treatment_advisor/banned_matcher.py`. That matcher applies NFKC normalisation, casefolding and ph→f, covers aliases, Devanagari names and spaced or hyphenated spellings, and counts the trade names "Radar"/"Doom" only in a pesticide context.
+    - Agent answers always get the deterministic notice for each banned chemical they name.
+    - Follow-up suggestions that name a banned chemical are dropped.
+  - Every step appends `{stage, icon, detail, duration_ms}` to `thoughts`.
+- **Grounding rule:** chemical names, doses, quantities, bag counts, prices and confidences may come only from tool or engine results, never from the LLM's own knowledge. Don't loosen the system prompt.
+- `agent_tools.find_banned_in_knowledge()` must return `[]`: no knowledge text in the app may recommend a banned chemical.
+- To add an intent, update the intent analyzer's keywords, the dispatch in `process_query` and the handler. To add a tool, add it to `agent_tools.py` (declaration, validation, `TOOL_LABELS`, `TOOL_INTENTS`).
+
+## LLM provider (`llm_provider.py`, singleton `llm_service`)
+- Raw httpx REST calls, no SDKs. Tool calling is supported for both API formats.
+- **Provider chain:** `LLM_PROVIDER_ORDER` (default `groq,gemini`, both free tier).
+  - `GroqProvider`: OpenAI-compatible, `openai/gpt-oss-120b`, `reasoning_effort` low, `include_reasoning=false`, `parallel_tool_calls=false`.
+  - `GeminiProvider` (`gemini-3.8-flash`).
+  - `OpenAIProvider` is **paid** and is used only if it is listed in the order.
+  - The old `LLM_PROVIDER` and `LLM_FALLBACK_ENABLED` settings are ignored; startup prints a notice if they are set.
+- **Keys:** `providers_in_order()` drops any provider without a usable key. Placeholder values such as `your_…`, `<…>` or masked x's don't count as keys.
+- **Short 429 wait:** if a 429's delay (retry-after, or Gemini RetryInfo) is at most `SHORT_RATE_LIMIT_WAIT_SECONDS` (5 s), it is not a per-day quota, and the budget covers the wait plus 5 s for the request, the call sleeps that long and retries once (not counted as a retry attempt), with no cooldown. Otherwise, or if the retry is also rate limited, the cooldown below applies.
+- **Rate-limit cooldown:** after an HTTP 429, the provider is put in a thread-safe cooldown and skipped until it ends. The cooldown length is, in priority order:
+  1. the `retry-after` header;
+  2. 1 h for a per-day quota;
+  3. Gemini's `RetryInfo.retryDelay` or a delay stated in the message;
+  4. otherwise 60 s.
+
+  It is capped at 1 h. A cooldown never adds a paid provider.
+- **Retries:** only 5xx errors and timeouts are retried, with backoff (plus the single short-429 wait above). Each attempt's timeout is the smaller of `LLM_TIMEOUT_SECONDS` and the time left in the budget, and there is no sleep after the last attempt.
+- A cut-off answer (`finish_reason=length` on the OpenAI format, or Gemini `MAX_TOKENS`, even with partial text, when there are no tool calls) and Gemini safety blocks (SAFETY, RECITATION, PROHIBITED_CONTENT, BLOCKLIST, SPII) count as failures.
+- **Returns:** it returns an `LLMResponse` with an `error_code` and never raises. Users see only a generic reason derived from that error code; the sanitised provider detail goes to the server log.
+- **Redaction:** keys are always redacted (`sanitize_error`, `_redact_key`), covering `sk-`, `gsk_`, `AIza`, `AQ.` and `Bearer`.
+- **Token budget:** a typical 2-round question uses about 2.5K and 3.3K tokens per request. That fits Groq's free 8K tokens per minute, and `GROQ_MAX_COMPLETION_TOKENS` defaults to 1024.
+
+## Training scripts: caveats
+- `ml_training/train_disease_model.py` trains a **MobileNetV3** and writes `trained_models/disease_detection/best_model.pth`. That file is **not** used at inference, which uses the ViT.
+- `load_hf_model.py` only downloads a label map.
+- Training is long-running and overwrites model files. Ask before running it.

@@ -593,6 +593,157 @@ input, textarea, select {
   border-width: 4px;
 }
 
+/* ─── Chat Markdown (assistant answers rendered by react-markdown) ───────── */
+.chat-markdown {
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  /* Long URLs and words wrap instead of widening the chat bubble */
+  overflow-wrap: anywhere;
+}
+
+/* Compact block spacing, with no extra space at the bubble edges */
+.chat-markdown p,
+.chat-markdown ul,
+.chat-markdown ol,
+.chat-markdown pre,
+.chat-markdown .chat-markdown-table-wrap {
+  margin: 0 0 var(--space-2);
+}
+
+.chat-markdown > :first-child { margin-top: 0; }
+.chat-markdown > :last-child,
+.chat-markdown li > :last-child,
+.chat-markdown blockquote > :last-child { margin-bottom: 0; }
+
+/* Headings */
+.chat-markdown h1,
+.chat-markdown h2,
+.chat-markdown h3 {
+  color: var(--primary-600);
+  font-weight: 800;
+  line-height: 1.35;
+  margin: var(--space-2) 0 var(--space-1);
+}
+
+.chat-markdown h1,
+.chat-markdown h2 {
+  font-size: var(--text-lg);
+  margin-top: var(--space-3);
+}
+
+.chat-markdown h3 { font-size: var(--text-base); }
+
+.chat-markdown h4,
+.chat-markdown h5,
+.chat-markdown h6 {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  line-height: 1.4;
+  margin: 6px 0 2px;
+}
+
+/* Links (base colour comes from the global `a` rule) */
+.chat-markdown a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Lists: the global reset removes list padding, so markers need room here */
+.chat-markdown ul { padding-left: var(--space-5); }
+.chat-markdown ol { padding-left: var(--space-6); }
+.chat-markdown li + li { margin-top: 2px; }
+.chat-markdown li > p { margin-bottom: var(--space-1); }
+
+.chat-markdown li > ul,
+.chat-markdown li > ol { margin: 2px 0 0; }
+
+.chat-markdown li::marker { color: var(--primary-500); }
+.chat-markdown ol > li::marker { font-weight: 600; }
+
+.chat-markdown .contains-task-list {
+  list-style: none;
+  padding-left: var(--space-1);
+}
+
+.chat-markdown .task-list-item input { margin-right: 6px; vertical-align: middle; }
+
+/* Blockquote: same look as the previous chat renderer */
+.chat-markdown blockquote {
+  margin: var(--space-1) 0 var(--space-2);
+  padding: 6px 12px;
+  border-left: 3px solid var(--primary-500);
+  border-radius: 4px;
+  background: var(--bg-tertiary);
+  font-size: var(--text-xs);
+}
+
+.chat-markdown blockquote p { margin-bottom: var(--space-1); }
+
+/* Code */
+.chat-markdown code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 0.85em;
+  padding: 1px 5px;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+}
+
+.chat-markdown pre {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  /* Wrap long code lines rather than overflowing the bubble */
+  white-space: pre-wrap;
+}
+
+.chat-markdown pre code {
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: var(--text-xs);
+}
+
+/* Tables. The wrapper is a one-column grid whose track is minmax(0, max-content):
+   it adds nothing to the bubble's minimum width but still lets the bubble grow to the
+   table's natural width. A table wider than the bubble scrolls here instead of
+   stretching the chat column. */
+.chat-markdown-table-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, max-content);
+  overflow-x: auto;
+}
+
+.chat-markdown table {
+  border-collapse: collapse;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  /* Keep words whole inside cells; the wrapper scrolls instead */
+  overflow-wrap: normal;
+}
+
+.chat-markdown th,
+.chat-markdown td {
+  padding: 6px 10px;
+  border: 1px solid var(--border-primary);
+  text-align: left;
+  vertical-align: top;
+}
+
+.chat-markdown th {
+  background: var(--bg-card-hover);
+  font-weight: 700;
+}
+
+.chat-markdown td { background: var(--bg-secondary); }
+
+.chat-markdown hr {
+  border: none;
+  border-top: 1px solid var(--border-primary);
+  margin: var(--space-3) 0;
+}
+
 /* ─── Responsive ──────────────────────────────────────────────────────────── */
 @media (max-width: 768px) {
   :root {

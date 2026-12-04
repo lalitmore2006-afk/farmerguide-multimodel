@@ -45,3 +45,20 @@ Thumbs.db
 # ==============================
 
 *.log
+# ==============================
+# Test runtime (throwaway DB and uploads)
+# ==============================
+
+backend/.test_runtime/
+
+# ==============================
+# Large model weights (downloaded from the Hugging Face Hub if missing)
+# ==============================
+
+backend/app/ml/disease_detection/weights/
+
+# ==============================
+# Personal Claude Code settings
+# ==============================
+
+.claude/settings.local.json

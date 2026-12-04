@@ -1,14 +1,68 @@
 import React, { useState, useEffect, useRef } from 'react';
 import api from '../services/api';
+import { getErrorMessage } from '../services/errors';
 import { useAuthStore } from '../store/useAuthStore';
 import { useFarmStore } from '../store/useFarmStore';
 import toast from 'react-hot-toast';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { 
   FiSend, FiImage, FiPlus, FiTrash2, 
   FiCpu, FiCheckCircle, FiAlertTriangle, FiChevronDown, FiChevronUp,
-  FiZap, FiCompass, FiShield, FiDollarSign
+  FiZap, FiCompass, FiShield, FiDollarSign, FiInfo
 } from 'react-icons/fi';
 import { RiPlantLine, RiSeedlingLine, RiFlaskLine } from 'react-icons/ri';
+
+// ─── Assistant answer rendering (GitHub-flavoured markdown; raw HTML is never rendered) ───
+
+// Render a single newline inside a paragraph as a line break, as the previous line-based
+// renderer did; backend templates rely on it (e.g. "**Chemical Name:** …\n**Regulatory Status:** …").
+// Same transform as the remark-breaks plugin, without adding the dependency.
+const remarkLineBreaks = () => (tree) => {
+  const splitLines = (node) => {
+    if (!Array.isArray(node.children)) return;
+    node.children = node.children.flatMap((child) => {
+      if (child.type !== 'text' || !/[\r\n]/.test(child.value)) {
+        splitLines(child);
+        return [child];
+      }
+      return child.value.split(/\r\n|\r|\n/).flatMap((part, i) => [
+        ...(i > 0 ? [{ type: 'break' }] : []),
+        ...(part ? [{ type: 'text', value: part }] : []),
+      ]);
+    });
+  };
+  splitLines(tree);
+};
+
+const markdownRemarkPlugins = [remarkGfm, remarkLineBreaks];
+
+// `node` is the syntax-tree node react-markdown passes to overrides; keep it off the DOM.
+const markdownComponents = {
+  // External links open in a new tab without giving the opened page access to this one.
+  a: ({ node, ...props }) => <a {...props} target="_blank" rel="noopener noreferrer" />,
+  // Wide tables scroll sideways inside the bubble instead of stretching the chat layout.
+  table: ({ node, ...props }) => (
+    <div className="chat-markdown-table-wrap">
+      <table {...props} />
+    </div>
+  ),
+  // Never fetch images named in model output (no automatic requests to arbitrary hosts);
+  // show their alt text instead.
+  img: ({ alt }) => (alt ? <span>{alt}</span> : null),
+};
+
+// One assistant answer. Memoised so re-renders of the page (typing, the thinking
+// indicator) do not re-parse the markdown of every message.
+const AssistantMarkdown = React.memo(function AssistantMarkdown({ content }) {
+  return (
+    <div className="chat-markdown">
+      <ReactMarkdown remarkPlugins={markdownRemarkPlugins} components={markdownComponents}>
+        {typeof content === 'string' ? content : ''}
+      </ReactMarkdown>
+    </div>
+  );
+});
 
 export const ChatPage = () => {
   const { user } = useAuthStore();
@@ -27,12 +81,13 @@ export const ChatPage = () => {
   const messagesEndRef = useRef(null);
   const fileInputRef = useRef(null);
 
-  // Progressive Thinking Stages
+  // Neutral progress messages shown in order while waiting for the answer; the last one stays
+  // until the answer arrives. They are not tied to real backend stages; the actual steps are
+  // shown in each answer's Thought Process.
   const thinkingSteps = [
-    "🧠 Deconstructing question & extracting agronomic entities...",
-    "🌾 Querying ML Specialist Models (Crop Ensemble / Disease ViT / ICAR Benchmarks)...",
-    "🛡️ Cross-validating toxicological safety, CIBRC regulations & soil chemistry...",
-    "💡 Synthesizing tailored multi-model decision advisory..."
+    "🧠 Understanding your question…",
+    "🔎 Consulting AgriMind tools and knowledge…",
+    "✍️ Writing your answer…"
   ];
 
   // Suggested starter prompts
@@ -81,14 +136,15 @@ export const ChatPage = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, loading]);
 
-  // Thinking animation timer
+  // Progress indicator: step through thinkingSteps while waiting, then stay on the last step
+  // until the answer arrives (it does not loop back to the first).
   useEffect(() => {
     let interval = null;
     if (loading) {
       setThinkingStage(0);
       interval = setInterval(() => {
-        setThinkingStage((prev) => (prev + 1) % thinkingSteps.length);
-      }, 700);
+        setThinkingStage((prev) => (prev < thinkingSteps.length - 1 ? prev + 1 : prev));
+      }, 850);
     } else {
       setThinkingStage(0);
     }
@@ -159,6 +215,7 @@ export const ChatPage = () => {
     const userMessageText = text.trim() || 'Attached leaf image for diagnosis';
     setInputMessage('');
     const tempImagePreview = imagePreview;
+    const pendingImage = selectedImage;
     clearSelectedImage();
 
     // Optimistic local user message
@@ -174,17 +231,29 @@ export const ChatPage = () => {
 
     try {
       let imageUrl = null;
-      if (selectedImage) {
+      let outboundPrompt = userMessageText;
+
+      if (pendingImage) {
         const formData = new FormData();
-        formData.append('file', selectedImage);
+        formData.append('file', pendingImage);
         const uploadRes = await api.post('/disease/detect', formData);
         imageUrl = uploadRes.data?.image_url;
+
+        if (uploadRes.data?.is_valid_leaf === false) {
+          // Rejected (non-leaf) photo: never ask for a diagnosis or treatment of it.
+          toast.error('Photo not recognised as a crop leaf — please upload a clear close-up of the affected leaf.');
+          if (!text.trim()) {
+            outboundPrompt = 'I attached a photo, but it was not recognised as a crop leaf.';
+          }
+        } else if (!text.trim() && uploadRes.data?.disease) {
+          outboundPrompt = `Please analyze the leaf diagnosis for my ${uploadRes.data.crop || 'crop'} (ViT detected: ${uploadRes.data.disease}) and prescribe a comprehensive treatment plan.`;
+        }
       }
 
       // Send message to Orchestrator API
       const res = await api.post('/chat/message', {
         session_id: currentSessionId,
-        content: userMessageText,
+        content: outboundPrompt,
         message_type: imageUrl ? 'image' : 'text',
         image_url: imageUrl,
       });
@@ -203,50 +272,18 @@ export const ChatPage = () => {
         setExpandedThoughts(prev => ({ ...prev, [res.data.id]: true }));
       }
     } catch (err) {
-      toast.error('Failed to get answer from orchestrator');
+      toast.error(getErrorMessage(err, 'Failed to get answer from orchestrator'));
     } finally {
       setLoading(false);
     }
   };
 
-  // Format basic markdown elements (bold, bullets, tables)
-  const renderFormattedText = (text) => {
-    if (!text) return null;
-    const lines = text.split('\n');
-    return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-        {lines.map((line, idx) => {
-          if (line.startsWith('### ')) {
-            return <h3 key={idx} style={{ fontSize: 'var(--text-md)', fontWeight: 800, margin: '8px 0 4px', color: 'var(--primary-600)' }}>{line.replace('### ', '')}</h3>;
-          }
-          if (line.startsWith('#### ')) {
-            return <h4 key={idx} style={{ fontSize: 'var(--text-sm)', fontWeight: 700, margin: '6px 0 2px' }}>{line.replace('#### ', '')}</h4>;
-          }
-          if (line.startsWith('> ')) {
-            return (
-              <div key={idx} style={{ padding: '6px 12px', borderLeft: '3px solid var(--primary-500)', background: 'var(--bg-tertiary)', borderRadius: '4px', fontSize: 'var(--text-xs)', margin: '4px 0' }}>
-                {line.replace('> ', '')}
-              </div>
-            );
-          }
-          if (line.startsWith('- ') || line.startsWith('• ')) {
-            return (
-              <div key={idx} style={{ display: 'flex', gap: '6px', fontSize: 'var(--text-sm)', paddingLeft: '8px' }}>
-                <span style={{ color: 'var(--primary-500)' }}>•</span>
-                <span>{line.replace(/^[-•]\s*/, '')}</span>
-              </div>
-            );
-          }
-          return <p key={idx} style={{ margin: '2px 0', fontSize: 'var(--text-sm)' }}>{line}</p>;
-        })}
-      </div>
-    );
-  };
-
   return (
     <div className="chat-container" style={{
       display: 'flex',
-      height: 'calc(100vh - var(--navbar-height) - var(--space-8))',
+      // Fill the viewport below the Navbar (height var(--header-height)); Layout's <main>
+      // pads var(--space-6) top and bottom, so subtract both to avoid an outer scrollbar.
+      height: 'calc(100vh - var(--header-height) - 2 * var(--space-6))',
       backgroundColor: 'var(--bg-card)',
       borderRadius: 'var(--radius-xl)',
       border: '1px solid var(--border-primary)',
@@ -360,9 +397,8 @@ export const ChatPage = () => {
               <div style={{ fontWeight: 800, fontSize: 'var(--text-sm)', color: 'var(--text-primary)' }}>
                 AgriMind Deep-Thinking Orchestrator
               </div>
-              <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: 'var(--primary-500)', display: 'inline-block' }} />
-                <span>Multi-Model AI Active (RF + XGBoost 98.6% • ViT 99.8%)</span>
+              <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
+                <span>Helps with crops, fertilizer, leaf disease, pesticides and growth stages</span>
                 {activeFarm && <span>• {activeFarm.name} ({activeFarm.area_acres} ac)</span>}
               </div>
             </div>
@@ -481,7 +517,7 @@ export const ChatPage = () => {
                       >
                         <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                           <span>🧠</span>
-                          <span>Thought Process ({msg.thought_process.length} reasoning steps • {msg.latency_ms || 28} ms)</span>
+                          <span>Thought Process ({msg.thought_process.length} reasoning steps{msg.latency_ms != null && ` • ${msg.latency_ms >= 1000 ? `${(msg.latency_ms / 1000).toFixed(1)} s` : `${msg.latency_ms} ms`}`})</span>
                         </span>
                         {isThoughtOpen ? <FiChevronUp /> : <FiChevronDown />}
                       </button>
@@ -534,7 +570,7 @@ export const ChatPage = () => {
                         }}
                       />
                     )}
-                    {isUser ? msg.content : renderFormattedText(msg.content)}
+                    {isUser ? msg.content : <AssistantMarkdown content={msg.content} />}
                   </div>
 
                   {/* Suggested Action Chips */}
@@ -563,8 +599,9 @@ export const ChatPage = () => {
                     </div>
                   )}
 
-                  {/* Models badge & attribution */}
-                  {!isUser && msg.models_used && (
+                  {/* Models badge & attribution: only when at least one model was used (the backend can
+                      send []). Compare with > 0 so an empty list renders nothing rather than a bare "0". */}
+                  {!isUser && msg.models_used?.length > 0 && (
                     <div style={{
                       display: 'flex',
                       alignItems: 'center',
@@ -578,8 +615,12 @@ export const ChatPage = () => {
                       <span>{msg.intent_detected || 'General Agronomy'}</span>
                       <span>•</span>
                       <span>{msg.models_used[0]}</span>
-                      <span>•</span>
-                      <span>Confidence: {((msg.confidence || 0.95) * 100).toFixed(0)}%</span>
+                      {msg.confidence != null && (
+                        <>
+                          <span>•</span>
+                          <span>Confidence: {(msg.confidence * 100).toFixed(0)}%</span>
+                        </>
+                      )}
                     </div>
                   )}
                 </div>
@@ -661,9 +702,11 @@ export const ChatPage = () => {
               className="input"
               placeholder="Ask anything: crop recommendation, fertilizer bags, disease cure, chemical safety..."
               value={inputMessage}
+              maxLength={4000}
               onChange={(e) => setInputMessage(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && !loading && handleSendMessage()}
               disabled={loading}
+              aria-describedby="chat-privacy-notice"
               style={{ flex: 1 }}
             />
 
@@ -676,6 +719,28 @@ export const ChatPage = () => {
               {loading ? <span className="spinner" /> : <FiSend />}
             </button>
           </div>
+
+          {/* Privacy notice. When LLM keys are configured, the backend sends the message, recent
+              chat history and the farm's agronomic values (never the farm name) to the providers
+              in LLM_PROVIDER_ORDER (default Groq, then Google Gemini; backend/app/ml/llm_provider.py).
+              Keep the provider names here in sync if that order changes. */}
+          <p
+            id="chat-privacy-notice"
+            style={{
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: '6px',
+              marginTop: 'var(--space-2)',
+              fontSize: 'var(--text-xs)',
+              lineHeight: 1.5,
+              color: 'var(--text-secondary)',
+            }}
+          >
+            <FiInfo aria-hidden="true" style={{ flexShrink: 0, marginTop: '3px' }} />
+            <span>
+              Your messages and farm details may be sent to an external AI service (Groq or Google Gemini) to write answers. Do not share phone, Aadhaar or bank numbers.
+            </span>
+          </p>
         </div>
       </div>
     </div>

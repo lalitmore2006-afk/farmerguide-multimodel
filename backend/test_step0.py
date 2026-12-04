@@ -7,6 +7,7 @@ import sys
 sys.stdout.reconfigure(encoding='utf-8')
 
 from fastapi.testclient import TestClient
+import testing_env  # noqa: F401  (must precede app imports: throwaway DB, no LLM keys)
 from app.main import app
 from app.database import init_db
 

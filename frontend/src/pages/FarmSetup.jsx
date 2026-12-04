@@ -119,6 +119,8 @@ export const FarmSetup = () => {
         </div>
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
+          {/* Input limits (maxLength, min) mirror FarmCreate in backend/app/schemas/__init__.py;
+              keep them in sync so the browser flags bad values before the server rejects them. */}
           {/* General Information */}
           <div>
             <h3 style={{ fontSize: 'var(--text-sm)', fontWeight: 700, color: 'var(--primary-500)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-3)' }}>
@@ -136,6 +138,7 @@ export const FarmSetup = () => {
                   value={formData.name}
                   onChange={handleChange}
                   required
+                  maxLength={255}
                 />
               </div>
 
@@ -146,6 +149,7 @@ export const FarmSetup = () => {
                   name="area_acres"
                   type="number"
                   step="0.1"
+                  min="0"
                   className="input"
                   placeholder="e.g. 5.5"
                   value={formData.area_acres}
@@ -163,6 +167,7 @@ export const FarmSetup = () => {
                   placeholder="e.g. Nashik"
                   value={formData.district}
                   onChange={handleChange}
+                  maxLength={100}
                 />
               </div>
 
@@ -176,6 +181,7 @@ export const FarmSetup = () => {
                   placeholder="e.g. Maharashtra"
                   value={formData.state}
                   onChange={handleChange}
+                  maxLength={100}
                 />
               </div>
             </div>
@@ -221,6 +227,7 @@ export const FarmSetup = () => {
                   name="nitrogen"
                   type="number"
                   step="1"
+                  min="0"
                   className="input"
                   value={formData.nitrogen}
                   onChange={handleChange}
@@ -234,6 +241,7 @@ export const FarmSetup = () => {
                   name="phosphorus"
                   type="number"
                   step="1"
+                  min="0"
                   className="input"
                   value={formData.phosphorus}
                   onChange={handleChange}
@@ -247,6 +255,7 @@ export const FarmSetup = () => {
                   name="potassium"
                   type="number"
                   step="1"
+                  min="0"
                   className="input"
                   value={formData.potassium}
                   onChange={handleChange}
@@ -260,6 +269,7 @@ export const FarmSetup = () => {
                   name="organic_carbon"
                   type="number"
                   step="0.01"
+                  min="0"
                   className="input"
                   value={formData.organic_carbon}
                   onChange={handleChange}

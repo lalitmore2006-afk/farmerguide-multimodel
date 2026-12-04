@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import api from '../services/api';
+import { getErrorMessage } from '../services/errors';
 
 const getStoredUser = () => {
   try {
@@ -30,7 +31,7 @@ export const useAuthStore = create((set, get) => ({
       set({ token: access_token, user, isAuthenticated: true, loading: false });
       return { success: true };
     } catch (err) {
-      const message = err.response?.data?.detail || 'Login failed. Please check your credentials.';
+      const message = getErrorMessage(err, 'Login failed. Please check your credentials.');
       set({ error: message, loading: false });
       return { success: false, message };
     }
@@ -46,7 +47,7 @@ export const useAuthStore = create((set, get) => ({
       set({ token: access_token, user, isAuthenticated: true, loading: false });
       return { success: true };
     } catch (err) {
-      const message = err.response?.data?.detail || 'Registration failed. Please try again.';
+      const message = getErrorMessage(err, 'Registration failed. Please try again.');
       set({ error: message, loading: false });
       return { success: false, message };
     }

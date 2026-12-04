@@ -11,6 +11,7 @@ if hasattr(sys.stdout, "reconfigure"):
 
 from PIL import Image
 from fastapi.testclient import TestClient
+import testing_env  # noqa: F401  (must precede app imports: throwaway DB, no LLM keys)
 from app.main import app
 from app.database import init_db
 from app.ml.disease_detection import detector, DISEASE_CLASSES, DISEASE_METADATA
@@ -50,7 +51,8 @@ def run_step1_tests():
     assert classes_data["total_crops"] >= 14
     print(f"✅ 3. Classes API passed ({classes_data['total_crops']} crops registered).")
 
-    # 4. Authenticate a test farmer for image upload
+    # 4. Authenticate a test farmer for image upload (registered first: the test DB starts empty)
+    testing_env.ensure_test_farmer(client)
     login_res = client.post("/api/v1/auth/login", json={
         "email": "farmer_test@agrimind.ai",
         "password": "strongpassword123"

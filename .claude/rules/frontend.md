@@ -1,0 +1,49 @@
+---
+paths:
+  - "frontend/**"
+---
+
+# Frontend
+
+## Structure
+- `src/main.jsx` mounts `App.jsx`, which defines all routes with React Router 7.
+  - `/login` and `/register` are public. Everything else nests under `<ProtectedRoute><Layout/></ProtectedRoute>`; `Layout` renders the `Navbar` and `Sidebar` around an `<Outlet>`.
+- Routes and their pages:
+
+  | Route | Page |
+  |---|---|
+  | `/` | `Dashboard` |
+  | `/chat` | `ChatPage` |
+  | `/disease` | `DiseaseDetection` |
+  | `/crop-planner` | `CropRecommendation` |
+  | `/farm-setup` | `FarmSetup` |
+  | `/treatment` | `TreatmentAdvisor` |
+  | `/growth-guide` | `GrowthGuide` |
+  | `/soil-advisory` | `SoilAdvisory` |
+
+  `/weather` and `/market` render `FeaturePlaceholder`, because those features are not implemented.
+- New navigable pages need a route in `App.jsx` and an entry in `Sidebar.jsx`.
+
+## Data & state
+- All HTTP calls go through the default export of `src/services/api.js`, an Axios instance with base URL `/api/v1`. Use relative paths such as `api.post('/crop/recommend', ...)`, never absolute backend URLs.
+  - In development, Vite proxies `/api` and `/uploads` to `127.0.0.1:8000` (`vite.config.js`). No production API URL is configured.
+- Global state uses Zustand stores in `src/store/`:
+  - `useAuthStore`: user, token, login, register and logout. It is backed by `localStorage`.
+  - `useFarmStore`: the user's farms.
+
+  Pages keep their own UI state in `useState`.
+- Error pattern: read `err.response?.data?.detail` and show it with `react-hot-toast`.
+
+## Conventions
+- Components are function components with **named exports** (`export const ChatPage = () => {...}`), and `App.jsx` imports them by name. A few pages also have a default export.
+- Icons come from `react-icons`. Do not add other icon or UI libraries.
+- Styling is the CSS custom properties and classes in `src/index.css` (`--bg-card`, `--text-primary`, `--radius-lg` and so on), plus heavy inline `style={{...}}`. There is no CSS framework or CSS modules.
+- The files are JavaScript (`.jsx`). `tsconfig.json` and the `typescript` dev dependency exist, but no `.ts` files and no type-check script do.
+- `ChatPage.jsx` (~690 lines) and `SoilAdvisory.jsx` (~710 lines) are large single-file pages. Edit them surgically.
+
+## Backend contracts the UI depends on
+- `ChatPage` renders `thought_process[]` (`stage`, `icon`, `detail`, `duration_ms`), `suggested_actions[]`, `latency_ms`, `intent_detected` and `models_used` from `POST /chat/message`.
+- `DiseaseDetection` relies on `is_valid_leaf`. When it is false, the page shows a rejection banner and hides the treatment tables. It also renders the top candidate probabilities.
+
+## Commands
+`npm run dev`, `npm run build`, `npm run preview`. There is no lint or test script, so `npm run build` is the only automated check.

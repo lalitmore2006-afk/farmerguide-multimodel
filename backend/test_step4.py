@@ -10,6 +10,7 @@ if hasattr(sys.stdout, "reconfigure"):
 
 from datetime import datetime, timedelta
 from fastapi.testclient import TestClient
+import testing_env  # noqa: F401  (must precede app imports: throwaway DB, no LLM keys)
 from app.main import app
 from app.database import init_db
 from app.ml.growth_guide import CROP_GROWTH_GUIDES, get_growth_schedule

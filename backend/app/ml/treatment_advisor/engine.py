@@ -11,6 +11,7 @@ if hasattr(sys.stdout, "reconfigure"):
 from app.ml.treatment_advisor.database import (
     APPROVED_PESTICIDES, ORGANIC_REMEDIES, BANNED_CHEMICALS
 )
+from app.ml.treatment_advisor.banned_matcher import find_banned_chemicals
 
 
 class TreatmentAdvisor:
@@ -22,23 +23,29 @@ class TreatmentAdvisor:
         self.banned = BANNED_CHEMICALS
 
     def check_chemical_safety(self, chemical_name: str) -> dict:
-        """Evaluate whether a chemical is banned or restricted under national regulations."""
+        """Evaluate whether a chemical is banned or restricted under national regulations.
+        Uses the shared banned-name matcher (spelling variants, trade names, Hindi/Marathi names),
+        then the original partial-name check. AgriMind's banned list is not exhaustive."""
         chem_clean = chemical_name.lower().strip()
 
-        for key, info in self.banned.items():
-            if key in chem_clean or chem_clean in key:
-                return {
-                    "is_banned": True,
-                    "chemical": info["chemical"],
-                    "status": info["status"],
-                    "reason": info["reason"],
-                    "hazard_category": info["hazard_category"],
-                    "warning_message": (
-                        f"🚨 BANNED SUBSTANCE ALERT: {info['chemical']} is {info['status']}. "
-                        f"Hazard: {info['reason']}. AgriMind AI strictly prohibits its use. "
-                        "Please choose a recommended certified bio-friendly alternative."
-                    )
-                }
+        matches = find_banned_chemicals(chemical_name, assume_pesticide_context=True)
+        banned_key = matches[0]["key"] if matches else next(
+            (key for key in self.banned if key in chem_clean or chem_clean in key), None
+        )
+        if banned_key is not None:
+            info = self.banned[banned_key]
+            return {
+                "is_banned": True,
+                "chemical": info["chemical"],
+                "status": info["status"],
+                "reason": info["reason"],
+                "hazard_category": info["hazard_category"],
+                "warning_message": (
+                    f"🚨 BANNED SUBSTANCE ALERT: {info['chemical']} is {info['status']}. "
+                    f"Hazard: {info['reason']}. AgriMind AI strictly prohibits its use. "
+                    "Please choose a recommended certified bio-friendly alternative."
+                )
+            }
 
         # Check if chemical is among registered approved substances
         matched_approved = [
@@ -55,10 +62,12 @@ class TreatmentAdvisor:
                 "approved": True
             }
 
+        # Not on either list. The banned list is not exhaustive, so this is not a clearance.
         return {
             "is_banned": False,
             "chemical": chemical_name,
-            "status": "Unlisted / General Agricultural Substance",
+            "status": ("Not in AgriMind's banned/restricted or approved lists (the lists are not exhaustive): "
+                       "check the CIB&RC registration on the product label"),
             "approved": False
         }
 
@@ -123,6 +132,10 @@ class TreatmentAdvisor:
                 )
 
         return {
+            # Additive flags: False means the chemical/organic entries below are the
+            # list defaults, not a match for this disease or pest.
+            "match_found": bool(matched_pesticides),
+            "organic_match_found": bool(matched_organic),
             "crop": crop,
             "disease": disease_or_pest,
             "growth_stage": growth_stage,

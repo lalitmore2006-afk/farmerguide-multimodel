@@ -1,6 +1,7 @@
 import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { Layout } from './components/Layout';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { Login } from './pages/Login';
@@ -17,7 +18,8 @@ import { FeaturePlaceholder } from './pages/FeaturePlaceholder';
 
 export default function App() {
   return (
-    <>
+    // Wraps the Toaster too, so a toast that fails to render shows the fallback, not a blank page.
+    <ErrorBoundary>
       <Toaster
         position="top-right"
         toastOptions={{
@@ -92,6 +94,6 @@ export default function App() {
         {/* Fallback */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-    </>
+    </ErrorBoundary>
   );
 }

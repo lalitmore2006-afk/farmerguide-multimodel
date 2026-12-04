@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import api from '../services/api';
+import { getErrorMessage } from '../services/errors';
 
 export const useFarmStore = create((set, get) => ({
   farms: [],
@@ -19,7 +20,7 @@ export const useFarmStore = create((set, get) => ({
       });
       return farms;
     } catch (err) {
-      set({ error: err.response?.data?.detail || 'Failed to fetch farms', loading: false });
+      set({ error: getErrorMessage(err, 'Failed to fetch farms'), loading: false });
       return [];
     }
   },
@@ -37,7 +38,7 @@ export const useFarmStore = create((set, get) => ({
       });
       return { success: true, farm: newFarm };
     } catch (err) {
-      const message = err.response?.data?.detail || 'Failed to create farm';
+      const message = getErrorMessage(err, 'Failed to create farm');
       set({ error: message, loading: false });
       return { success: false, message };
     }

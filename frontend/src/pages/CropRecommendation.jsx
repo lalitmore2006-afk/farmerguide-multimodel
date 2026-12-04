@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import api from '../services/api';
+import { getErrorMessage } from '../services/errors';
 import { useFarmStore } from '../store/useFarmStore';
 import toast from 'react-hot-toast';
 import { 
@@ -66,7 +67,7 @@ export const CropRecommendation = () => {
       setResults(res.data);
       toast.success('Generated optimal crop recommendations & economic breakdown!');
     } catch (err) {
-      toast.error(err.response?.data?.detail || 'Failed to recommend crops.');
+      toast.error(getErrorMessage(err, 'Failed to recommend crops.'));
     } finally {
       setLoading(false);
     }
