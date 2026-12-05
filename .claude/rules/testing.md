@@ -17,11 +17,13 @@ All test files live directly in `backend/` and must be run from there with the v
 | `test_security.py` | pytest | `python -m pytest test_security.py -v` | Token required on every non-public route, no admin signup, owner-only scan images, farm ownership, 422 without echoed input, profile validation, rate limiter, SECRET_KEY policy |
 | `test_api_hardening.py` | pytest | `python -m pytest test_api_hardening.py -v` | No exception text in 500s, unreadable uploads (400, not saved), foliar check fails closed, growth schedule 404/422 and India date |
 | `test_chat_agent.py` | pytest; `httpx.Client.post` mocked, providers pinned | `python -m pytest test_chat_agent.py -v` | Tool-calling agent: Gemini/OpenAI round trips, agent loop limits and fallback, tools, banned-chemical guardrail, deterministic path, `/chat/message` API |
+| `test_live_data.py` | pytest; `app.integrations.weather._http_get` / `mandi._http_get` patched | `python -m pytest test_live_data.py -v` | Open-Meteo parsing, rounding, cache and failures, advisories; mandi field mapping, statuses, key never logged; `/weather` and `/market` endpoints; agent tools and deterministic weather/market answers |
 
 ## Isolation, side effects and fixtures
 - **Every test file must `import testing_env` before any `app` import** (pytest also loads it via `backend/conftest.py`, which refuses to run if the app is bound to the real DB). `testing_env.py`:
   - sets `DATABASE_URL` and `UPLOAD_DIR` to a throwaway folder `backend/.test_runtime/run-<pid>/` (gitignored), created fresh per test process so parallel runs don't collide;
   - blanks `GROQ_API_KEY`, `GEMINI_API_KEY` and `OPENAI_API_KEY` (and `verify_isolation()` refuses to run if any is set), so no test can make a live LLM call;
+  - blanks `DATA_GOV_IN_API_KEY` and points `OPEN_METEO_BASE_URL` at an `.invalid` host, so no test can reach a live data API (`verify_isolation()` checks both);
   - raises every `RATE_LIMIT_*` to 100000/60, because the suite signs in from one client address (the limiter is tested directly in `test_security.py`);
   - provides `auth_headers(client)`, which creates the tables, signs in the test farmer and returns Bearer headers (the step scripts put it on their module-level client), and `ensure_test_farmer(client)` to register `farmer_test@agrimind.ai` / `strongpassword123` in the empty DB.
 - Tests therefore no longer write to `backend/agrimind.db` or `backend/uploads/` (verified by file hash before/after a full run).

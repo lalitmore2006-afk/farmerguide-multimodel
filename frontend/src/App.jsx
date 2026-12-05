@@ -6,7 +6,6 @@ import { Layout } from './components/Layout';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { Login } from './pages/Login';
 import { Register } from './pages/Register';
-import { FeaturePlaceholder } from './pages/FeaturePlaceholder';
 
 // Feature pages load on first visit, so the login screen doesn't download the chat's markdown
 // renderer or the other pages. Layout wraps the <Outlet> in <Suspense>.
@@ -20,6 +19,8 @@ const CropRecommendation = lazyPage(() => import('./pages/CropRecommendation.jsx
 const TreatmentAdvisor = lazyPage(() => import('./pages/TreatmentAdvisor.jsx'), 'TreatmentAdvisor');
 const GrowthGuide = lazyPage(() => import('./pages/GrowthGuide.jsx'), 'GrowthGuide');
 const SoilAdvisory = lazyPage(() => import('./pages/SoilAdvisory.jsx'), 'SoilAdvisory');
+const WeatherPage = lazyPage(() => import('./pages/WeatherPage.jsx'), 'WeatherPage');
+const MarketPrices = lazyPage(() => import('./pages/MarketPrices.jsx'), 'MarketPrices');
 
 export default function App() {
   return (
@@ -62,38 +63,8 @@ export default function App() {
           <Route path="treatment" element={<TreatmentAdvisor />} />
           <Route path="growth-guide" element={<GrowthGuide />} />
           <Route path="soil-advisory" element={<SoilAdvisory />} />
-          <Route
-            path="weather"
-            element={
-              <FeaturePlaceholder
-                title="Hyperlocal Weather & Irrigation Intelligence"
-                stepNumber="Step 6"
-                description="Combines weather feeds with crop water consumption curves to advise daily irrigation."
-                features={[
-                  'Hyperlocal rainfall, temp, and humidity forecasts',
-                  'Daily "Should I Irrigate Today?" intelligence check',
-                  'Heavy rainfall, frost, and heatwave early warnings',
-                  'Cross-checked with spray schedule to prevent rain wash-off',
-                ]}
-              />
-            }
-          />
-          <Route
-            path="market"
-            element={
-              <FeaturePlaceholder
-                title="Mandi Price Tracking & Economic Decision Support"
-                stepNumber="Step 7"
-                description="Compares selling rates across nearby mandis with travel costs and price trend forecasts."
-                features={[
-                  'Live Agmarknet / eNAM commodity rate feeds',
-                  'Distance and estimated freight transport cost subtraction',
-                  'Net Return Ranking: Market Price − Transport Cost = True Net Profit',
-                  'Short-term price trend forecasting (Sell Now vs Wait)',
-                ]}
-              />
-            }
-          />
+          <Route path="weather" element={<WeatherPage />} />
+          <Route path="market" element={<MarketPrices />} />
         </Route>
 
         {/* Fallback */}

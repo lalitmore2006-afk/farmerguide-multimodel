@@ -29,9 +29,9 @@ Each package's `__init__.py` defines its public API, and the singletons are crea
 
 ## Orchestrator (`orchestrator/`)
 - `intent_analyzer.analyze_user_query` is keyword and regex based (a crop is resolved from history only from the farmer's user-role messages, never from assistant answers), using word-boundary matching with an explicit tie-break order. It returns `intent`, `entities` and `intent_confidence`; the confidence is a heuristic, not a probability.
-  - Intents: crop_recommendation, disease_diagnosis, soil_fertilizer, pesticide_treatment, growth_guide, market_economics, weather_irrigation (handled by the general handler with an honest "no live weather" note), general_agronomy (the catch-all).
+  - Intents: crop_recommendation, disease_diagnosis, soil_fertilizer, pesticide_treatment, growth_guide, market_economics, weather_irrigation (handled by the general handler: the live forecast and advisories when the farm has a location, otherwise an honest note), general_agronomy (the catch-all).
 - `thinking_engine.AgriculturalOrchestrator.process_query` works in two paths, keeping response contract 1 (`architecture.md`):
-  - **Agent path** (a provider is available): an LLM tool-calling loop over `agent_tools.py`, with seven validated, read-only tools wrapping the engines.
+  - **Agent path** (a provider is available): an LLM tool-calling loop over `agent_tools.py`, with nine validated, read-only tools: seven wrap the engines, and `get_weather_forecast` (farm location from the tool context, 1–7 days) and `get_mandi_prices` (commodity required, state defaults to the farm's) wrap `app/integrations/`. The prompt says weather and prices come only from these two tools, the price date must be named, and when they are unavailable the model points to IMD or Agmarknet/eNAM instead of guessing.
     - At most `LLM_AGENT_MAX_TOOL_ROUNDS` rounds, and the last round runs with tools off.
     - A time budget of `LLM_AGENT_TIME_BUDGET_SECONDS`, and at most 12 tool calls per answer.
     - History is the last 6 messages, each capped at 800 characters.
@@ -47,6 +47,7 @@ Each package's `__init__.py` defines its public API, and the singletons are crea
     - Internal tool names (`check_pesticide_safety`, …) in the answer and follow-ups are replaced with plain words ("AgriMind pesticide safety check"), with a thought when any were replaced.
   - **Deterministic path** (no provider, all providers failed or in cooldown, the budget ran out, or the answer was empty): the `_reason_<intent>` handlers. Each returns `(result_dict, models_used)`, with `advisory_markdown` required.
     - The handlers never substitute another crop and never show generic doses.
+    - `_reason_market_economics` shows live mandi prices when configured (otherwise says so) and then the static reference estimate, labelled as such.
     - Rule answers have `confidence=None`, and `models_used` lists only the engines that actually ran.
   - **On both paths:**
     - `_validate_guardrails` uses `treatment_advisor/banned_matcher.py`. That matcher applies NFKC normalisation, casefolding and ph→f, covers aliases, Devanagari names and spaced or hyphenated spellings, and counts the trade names "Radar"/"Doom" only in a pesticide context.

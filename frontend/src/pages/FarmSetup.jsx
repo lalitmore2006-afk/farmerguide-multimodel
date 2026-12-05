@@ -14,14 +14,15 @@ export const FarmSetup = () => {
     district: '',
     state: '',
     address: '',
-    soil_type: 'Clay Loam',
-    soil_ph: '6.8',
-    nitrogen: '140',
-    phosphorus: '35',
-    potassium: '200',
-    organic_carbon: '0.65',
-    water_source: 'Borewell',
-    irrigation_type: 'Drip',
+    // No defaults for soil or water: a made-up value would be treated as the farm's real data.
+    soil_type: '',
+    soil_ph: '',
+    nitrogen: '',
+    phosphorus: '',
+    potassium: '',
+    organic_carbon: '',
+    water_source: '',
+    irrigation_type: '',
   });
 
   const handleChange = (e) => {
@@ -37,6 +38,9 @@ export const FarmSetup = () => {
 
     const payload = {
       ...formData,
+      soil_type: formData.soil_type || null,
+      water_source: formData.water_source || null,
+      irrigation_type: formData.irrigation_type || null,
       area_acres: formData.area_acres ? parseFloat(formData.area_acres) : null,
       soil_ph: formData.soil_ph ? parseFloat(formData.soil_ph) : null,
       nitrogen: formData.nitrogen ? parseFloat(formData.nitrogen) : null,
@@ -192,10 +196,14 @@ export const FarmSetup = () => {
             <h3 style={{ fontSize: 'var(--text-sm)', fontWeight: 700, color: 'var(--primary-500)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-3)' }}>
               2. Soil Health & Chemistry (From Soil Health Card or Lab Test)
             </h3>
+            <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)', marginBottom: 'var(--space-3)' }}>
+              Optional. Leave a value blank if you have no soil test; AgriMind will then say the advice uses standard values.
+            </p>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 'var(--space-4)' }}>
               <div className="input-group">
                 <label className="input-label" htmlFor="soil_type">Soil Type</label>
                 <select id="soil_type" name="soil_type" className="input" value={formData.soil_type} onChange={handleChange}>
+                  <option value="">Not known</option>
                   <option value="Black Soil">Black Cotton Soil</option>
                   <option value="Red Soil">Red Soil</option>
                   <option value="Alluvial Soil">Alluvial Soil</option>
@@ -216,6 +224,7 @@ export const FarmSetup = () => {
                   max="14"
                   className="input"
                   value={formData.soil_ph}
+                  placeholder="e.g. 6.8"
                   onChange={handleChange}
                 />
               </div>
@@ -230,6 +239,7 @@ export const FarmSetup = () => {
                   min="0"
                   className="input"
                   value={formData.nitrogen}
+                  placeholder="e.g. 240"
                   onChange={handleChange}
                 />
               </div>
@@ -244,6 +254,7 @@ export const FarmSetup = () => {
                   min="0"
                   className="input"
                   value={formData.phosphorus}
+                  placeholder="e.g. 15"
                   onChange={handleChange}
                 />
               </div>
@@ -258,6 +269,7 @@ export const FarmSetup = () => {
                   min="0"
                   className="input"
                   value={formData.potassium}
+                  placeholder="e.g. 180"
                   onChange={handleChange}
                 />
               </div>
@@ -272,6 +284,7 @@ export const FarmSetup = () => {
                   min="0"
                   className="input"
                   value={formData.organic_carbon}
+                  placeholder="e.g. 0.5"
                   onChange={handleChange}
                 />
               </div>
@@ -287,6 +300,7 @@ export const FarmSetup = () => {
               <div className="input-group">
                 <label className="input-label" htmlFor="water_source">Primary Water Source</label>
                 <select id="water_source" name="water_source" className="input" value={formData.water_source} onChange={handleChange}>
+                  <option value="">Not specified</option>
                   <option value="Borewell">Borewell</option>
                   <option value="Open Well">Open Well</option>
                   <option value="Canal">Canal Irrigation</option>
@@ -298,6 +312,7 @@ export const FarmSetup = () => {
               <div className="input-group">
                 <label className="input-label" htmlFor="irrigation_type">Irrigation Method</label>
                 <select id="irrigation_type" name="irrigation_type" className="input" value={formData.irrigation_type} onChange={handleChange}>
+                  <option value="">Not specified</option>
                   <option value="Drip">Drip Irrigation (Micro-irrigation)</option>
                   <option value="Sprinkler">Sprinkler Irrigation</option>
                   <option value="Flood">Flood / Furrow Irrigation</option>

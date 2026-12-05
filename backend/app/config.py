@@ -63,6 +63,7 @@ RATE_LIMIT_LOGIN_IP = _rate("RATE_LIMIT_LOGIN_IP", "50/300")     # per IP, any e
 RATE_LIMIT_REGISTER = _rate("RATE_LIMIT_REGISTER", "10/3600")    # per IP
 RATE_LIMIT_CHAT = _rate("RATE_LIMIT_CHAT", "20/60")              # per user (LLM quota)
 RATE_LIMIT_DISEASE = _rate("RATE_LIMIT_DISEASE", "30/60")        # per user (ViT inference)
+RATE_LIMIT_LIVE_DATA = _rate("RATE_LIMIT_LIVE_DATA", "30/60")    # per user (weather, mandi prices)
 
 # ─── API Settings ─────────────────────────────────────────────────────────────
 API_V1_PREFIX = "/api/v1"
@@ -92,9 +93,28 @@ PRICE_MODEL_PATH = TRAINED_MODELS_DIR / "price_forecasting"
 # Confidence threshold — below this, escalate to human expert
 CONFIDENCE_THRESHOLD = float(os.getenv("CONFIDENCE_THRESHOLD", "0.70"))
 
-# ─── Weather API ──────────────────────────────────────────────────────────────
-WEATHER_API_KEY = os.getenv("WEATHER_API_KEY", "")
-WEATHER_API_BASE_URL = "https://api.openweathermap.org/data/2.5"
+# ─── Live Data: Weather (Open-Meteo) & Mandi Prices (data.gov.in) ────────────
+def _https_url(name: str, default: str) -> str:
+    value = (os.getenv(name) or default).strip().rstrip("/")
+    if not value.startswith("https://"):
+        print(f"⚠️ {name} must be an https:// URL; using {default}")
+        return default
+    return value
+
+
+# Open-Meteo: free for non-commercial use, no key, CC BY 4.0 (attribution shown in the UI).
+OPEN_METEO_BASE_URL = _https_url("OPEN_METEO_BASE_URL", "https://api.open-meteo.com/v1/forecast")
+WEATHER_FORECAST_DAYS = min(max(int(os.getenv("WEATHER_FORECAST_DAYS", "7")), 1), 16)
+WEATHER_CACHE_SECONDS = int(os.getenv("WEATHER_CACHE_SECONDS", "1800"))
+
+# Agmarknet daily mandi prices through India's Open Government Data platform (free key from
+# data.gov.in, GODL-India licence). The resource id is the dataset's id on its data.gov.in API page.
+DATA_GOV_IN_API_KEY = (os.getenv("DATA_GOV_IN_API_KEY") or "").strip()
+DATA_GOV_IN_BASE_URL = _https_url("DATA_GOV_IN_BASE_URL", "https://api.data.gov.in/resource")
+MANDI_RESOURCE_ID = (os.getenv("MANDI_RESOURCE_ID") or "9ef84268-d588-465a-a308-a864a43d0070").strip()
+MANDI_CACHE_SECONDS = int(os.getenv("MANDI_CACHE_SECONDS", "1800"))
+
+LIVE_DATA_TIMEOUT_SECONDS = min(max(float(os.getenv("LIVE_DATA_TIMEOUT_SECONDS", "10")), 1.0), 30.0)
 
 # ─── Upload Limits ────────────────────────────────────────────────────────────
 MAX_UPLOAD_SIZE_MB = 10

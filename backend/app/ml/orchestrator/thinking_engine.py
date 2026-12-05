@@ -33,6 +33,7 @@ from app.ml.treatment_advisor import BANNED_CHEMICALS
 from app.ml.growth_guide.database import CROP_GROWTH_GUIDES
 from app.ml.disease_detection.model import REJECTED_LEAF_LABEL
 from app.ml.soil_advisory import evaluate_soil_health, calculate_fertilizer_advisory
+from app.integrations import mandi, weather
 from app.ml.llm_provider import (
     llm_service, LLMResponse, sanitize_error, provider_display_name, public_error_text, FREE_PROVIDERS
 )
@@ -72,8 +73,9 @@ AGENT_SYSTEM_PROMPT = (
     "5. If a missing detail (crop, area, growth stage) would change the answer, ask one short question or "
     "state your assumption.\n"
     "6. Reply in the language and script of the farmer's message (Hindi, Marathi or English).\n"
-    "7. AgriMind has no live weather or mandi prices: if asked, say so and suggest Agmarknet or eNAM for "
-    "prices and IMD for weather.\n"
+    "7. Weather and mandi prices come only from get_weather_forecast (the farm's recorded location) and "
+    "get_mandi_prices (Agmarknet). When they return not_available, say so and suggest IMD for weather or "
+    "Agmarknet/eNAM for prices; never guess them. Name the date of any price you give.\n"
     "8. If the request is not about farming, politely say you can only help with farming.\n"
     "9. Clean Markdown only: short headings, bullets, tables only for comparisons. No HTML tags (<br>, <b>, "
     "<table> or similar): the chat shows them as text. Do not state model accuracy figures. Never show tool "
@@ -129,6 +131,18 @@ def _bare_follow_ups_line(line: str) -> bool:
         return False
     segments = [s.strip().strip("*_\"'`").strip() for s in stripped.split("|")]
     return len(segments) >= 2 and all(s.rstrip("।").rstrip().endswith(("?", "？")) for s in segments)
+
+
+def _rupees_or_dash(value: Any) -> str:
+    """A reported price as ₹ for display, or '–' when the source had none (never ₹0)."""
+    return f"₹{value:,.0f}" if _is_number(value) else "–"
+
+
+def _fmt_or_dash(value: Any) -> str:
+    """A forecast number for display, or '–' when the source had no value."""
+    if not _is_number(value):
+        return "–"
+    return f"{value:.1f}".rstrip("0").rstrip(".")
 
 
 def _tool_result_ok(result: Any) -> bool:
@@ -253,8 +267,12 @@ class AgriculturalOrchestrator:
         user_farm: Optional[Dict[str, Any]] = None,
         conversation_history: Optional[List[Dict[str, str]]] = None,
         active_scan: Optional[Dict[str, Any]] = None,
+        farm_location: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
+        """`farm_location` ({lat, lng, state, district}, recorded values only) is used by the live weather
+        and mandi tools on the server side; coordinates are never put into the LLM prompt."""
         start_time = time.time()
+        farm_location = dict(farm_location or {})
         thoughts: List[Dict[str, Any]] = []
         scan_state = _scan_state(active_scan)
         valid_scan = active_scan if scan_state == "valid" else None
@@ -267,6 +285,7 @@ class AgriculturalOrchestrator:
             conversation_history=conversation_history,
             active_scan=valid_scan,
         )
+        analysis["farm_location"] = farm_location
         entities = analysis["entities"]
         coref_note = " (resolved from conversation)" if entities.get("resolved_from_history") else ""
         scan_note = {
@@ -304,7 +323,7 @@ class AgriculturalOrchestrator:
         if providers:
             outcome, reason = self._answer_with_agent(
                 user_text, user_farm, conversation_history, active_scan, scan_state, providers, thoughts, start_time,
-                verified_calls=verified_calls,
+                verified_calls=verified_calls, farm_location=farm_location,
             )
             if outcome is not None:
                 return self._finish_agent_answer(outcome, user_text, analysis, active_scan, scan_state,
@@ -399,6 +418,7 @@ class AgriculturalOrchestrator:
         active_scan: Optional[Dict[str, Any]],
         scan_state: str,
         marker: str = "[Context — provided by the AgriMind app, not written by the farmer]",
+        farm_location: Optional[Dict[str, Any]] = None,
     ) -> Tuple[str, str]:
         """The data block appended to the farmer's message, plus a short summary for the thought.
         `marker` is the block's first line; the agent passes one with a per-request code."""
@@ -424,6 +444,14 @@ class AgriculturalOrchestrator:
             summary.append("farm profile")
         else:
             lines.append("- No farm profile recorded")
+        location = farm_location or {}
+        region = ", ".join(_context_value(location[k], 60) for k in ("district", "state") if location.get(k))
+        has_coords = location.get("lat") is not None and location.get("lng") is not None
+        if has_coords or region:
+            # Coordinates stay on the server (the weather tool reads them); only the region is shared.
+            lines.append(f"- Farm location: {region or 'recorded'}"
+                         f"{' (live weather available)' if has_coords else ' (no coordinates: no live weather)'}")
+            summary.append("farm location")
         if farm.get("primary_crop"):
             lines.append(f"- Current crop on the farm: {_context_value(farm['primary_crop'], 40)}")
             summary.append("current crop")
@@ -513,6 +541,7 @@ class AgriculturalOrchestrator:
         thoughts: List[Dict[str, Any]],
         start_time: float,
         verified_calls: Optional[List[Tuple[str, Dict[str, Any]]]] = None,
+        farm_location: Optional[Dict[str, Any]] = None,
     ) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
         """Try each provider with a fresh conversation. Returns (outcome, None) or (None, reason).
         Successful tool calls are appended to `verified_calls` (name, args) for the fallback."""
@@ -521,12 +550,13 @@ class AgriculturalOrchestrator:
         # A per-request code in the context marker: farmer text cannot predict it, so it cannot pose as
         # app context (and any '[Context' it contains is neutralised as well).
         marker = f"[Context {secrets.token_hex(4)} — provided by the AgriMind app, not written by the farmer]"
-        context_block, context_summary = self._context_block(user_text, user_farm, active_scan, scan_state, marker)
+        context_block, context_summary = self._context_block(user_text, user_farm, active_scan, scan_state, marker,
+                                                             farm_location=farm_location)
         base_messages = history + [
             {"role": "user", "content": f"{_neutralise_context_marker(user_text)}\n\n{context_block}"}
         ]
         system_prompt = f"{AGENT_SYSTEM_PROMPT}\nThis request's app context marker: {marker}"
-        tool_context = {"farm": dict(user_farm or {}), "user_text": user_text,
+        tool_context = {"farm": dict(user_farm or {}), "user_text": user_text, "location": dict(farm_location or {}),
                         "verified_calls": verified_calls if verified_calls is not None else []}
         tools = get_tool_declarations()
         thoughts.append({
@@ -1541,12 +1571,11 @@ class AgriculturalOrchestrator:
         crop = analysis["entities"].get("primary_crop")
         key = resolve_catalog_crop(crop) if crop else None
 
-        md = (
-            "### 📊 Mandi Prices\n\n"
-            "Live mandi prices are **not integrated in AgriMind yet**, so I cannot quote today's rate for any market. "
-            "For current prices, check **Agmarknet** or **eNAM**, or your local APMC.\n\n"
-        )
         models_used: List[str] = []
+        live_md, live_note = self._live_mandi_markdown(crop, analysis.get("farm_location") or {})
+        if live_md.startswith("#### Live"):
+            models_used.append(TOOL_LABELS["get_mandi_prices"])
+        md = "### 📊 Mandi Prices\n\n" + live_md
         estimate_note = "no catalog crop named"
         if key:
             acreage, basis = self._acreage_with_basis(analysis, user_farm)
@@ -1572,7 +1601,7 @@ class AgriculturalOrchestrator:
         thoughts.append({
             "stage": "Market Information",
             "icon": "📊",
-            "detail": f"Live mandi prices are not integrated; {estimate_note}.",
+            "detail": f"{live_note}; {estimate_note}.",
             "duration_ms": max(0.1, round((time.time() - t_mkt) * 1000, 1)),
         })
 
@@ -1581,6 +1610,71 @@ class AgriculturalOrchestrator:
             "confidence": None,
             "suggested_actions": ["Which crop is most profitable for my soil?"],
         }, models_used
+
+    @staticmethod
+    def _live_mandi_markdown(crop: Optional[str], location: Dict[str, Any]) -> Tuple[str, str]:
+        """(markdown, thought note) for live Agmarknet prices; honest text when unavailable."""
+        if not mandi.is_configured():
+            return ("Live mandi prices are **not set up** in this AgriMind installation, so I cannot quote today's "
+                    "rate. Check **Agmarknet** (agmarknet.gov.in) or **eNAM**, or your local APMC.\n\n",
+                    "live mandi prices not configured")
+        if not crop:
+            return ("Tell me the crop (e.g. *onion price in Nashik*) and I will look up the latest reported "
+                    "mandi prices.\n\n", "no commodity named")
+        result = mandi.get_prices(crop, state=mandi.usable_state(location.get("state")))
+        if result.get("status") != "ok":
+            return f"{result.get('message')}\n\n", f"live prices: {result.get('status')}"
+        s = result["summary"]
+        rows = "\n".join(
+            f"| {r.get('market') or '-'} | {r.get('district') or '-'} | {r.get('variety') or '-'} | "
+            f"{_rupees_or_dash(r.get('min_price'))} | {_rupees_or_dash(r.get('max_price'))} | "
+            f"**{_rupees_or_dash(r['modal_price'])}** |"
+            for r in result["records"][:8]
+        )
+        where = result["filters"].get("state") or "all states"
+        md = (
+            f"#### Live prices: {result['filters']['commodity']} ({where}), reported {result['latest_arrival_date']}\n"
+            f"_{result['unit']}; source: Agmarknet via data.gov.in._\n\n"
+            f"Modal price across {s['markets_reporting']} market(s): ₹{s['lowest_modal_price']:,.0f} to "
+            f"₹{s['highest_modal_price']:,.0f} (median ₹{s['median_modal_price']:,.0f}).\n\n"
+            "| Market | District | Variety | Min | Max | Modal |\n|---|---|---|---|---|---|\n"
+            f"{rows}\n\n"
+            + "".join(f"_{note}_\n\n" for note in result.get("notes", []))
+        )
+        return md, f"live prices for {result['filters']['commodity']} ({result['latest_arrival_date']})"
+
+    @staticmethod
+    def _live_weather_markdown(location: Dict[str, Any], thoughts: List[Dict[str, Any]]) -> Tuple[str, bool]:
+        """(markdown, ok) for the farm's live forecast; an honest note when unavailable."""
+        t0 = time.time()
+        if not weather.valid_coordinates(location.get("lat"), location.get("lng")):
+            result = {"status": "not_available", "message": "The farm has no location recorded."}
+        else:
+            result = weather.get_forecast(location["lat"], location["lng"])
+        thoughts.append({
+            "stage": "Live weather", "icon": "🌦️",
+            "detail": f"Open-Meteo forecast: {result.get('status')}",
+            "duration_ms": max(0.1, round((time.time() - t0) * 1000, 1)),
+        })
+        if result.get("status") != "ok":
+            return (f"> **Note:** Live weather is not available: {result.get('message')} Set the farm location on the "
+                    "**Weather** page, or see IMD (mausam.imd.gov.in).\n\n", False)
+        c = result["current"]
+        rows = "\n".join(
+            f"| {d['date']} | {_fmt_or_dash(d['t_min_c'])}–{_fmt_or_dash(d['t_max_c'])} °C | "
+            f"{_fmt_or_dash(d['rain_mm'])} mm ({_fmt_or_dash(d['rain_probability_pct'])}%) | "
+            f"{_fmt_or_dash(d['et0_mm'])} mm | {_fmt_or_dash(d['wind_max_kmh'])} km/h |"
+            for d in result["daily"][:3]
+        )
+        advisories = "\n".join(f"- {a['message']}" for a in result["advisories"]) or "- No weather warnings."
+        md = (
+            "### 🌦️ Weather for your farm\n\n"
+            f"Now: {_fmt_or_dash(c['temperature_c'])} °C, humidity {_fmt_or_dash(c['humidity_pct'])}%, "
+            f"wind {_fmt_or_dash(c['wind_kmh'])} km/h.\n\n"
+            "| Date | Temp | Rain (chance) | ET₀ | Wind max |\n|---|---|---|---|---|\n"
+            f"{rows}\n\n#### Field advisories\n{advisories}\n\n_{result['attribution']}._"
+        )
+        return md, True
 
     def _reason_general_agronomy(
         self,
@@ -1598,11 +1692,13 @@ class AgriculturalOrchestrator:
 
         weather_note = ""
         if analysis.get("intent") == "weather_irrigation":
-            weather_note = (
-                "> **Note:** Weather and irrigation advice needs the AI advisor, which is unavailable right now. "
-                "AgriMind has no live weather data; for forecasts see IMD (India Meteorological Department) "
-                "or ask your local KVK.\n\n"
-            )
+            weather_note, ok = self._live_weather_markdown(analysis.get("farm_location") or {}, thoughts)
+            if ok:
+                return {
+                    "advisory_markdown": weather_note.rstrip(),
+                    "confidence": None,
+                    "suggested_actions": ["Is it safe to spray this week?", "When should I irrigate next?"],
+                }, [TOOL_LABELS["get_weather_forecast"]]
 
         md = (
             f"{weather_note}"
@@ -1612,7 +1708,9 @@ class AgriculturalOrchestrator:
             f"• 🔬 **Disease Diagnosis:** upload a leaf photo, or describe the symptoms.\n"
             f"• 🧪 **Soil Health & Fertilizer:** Urea/DAP/MOP bag calculations under ICAR norms.\n"
             f"• 🚿 **Pesticide & Safety:** spray doses and banned-chemical alerts.\n"
-            f"• 📅 **Growth Timeline:** stage-wise practices for {', '.join(guide_crop_names())}.\n\n"
+            f"• 📅 **Growth Timeline:** stage-wise practices for {', '.join(guide_crop_names())}.\n"
+            f"• 🌦️ **Weather:** live forecast and spray/irrigation advisories for your farm's location.\n"
+            f"• 💹 **Mandi Prices:** latest reported Agmarknet prices (when set up).\n\n"
             f"How can I assist your farm today?"
         )
 

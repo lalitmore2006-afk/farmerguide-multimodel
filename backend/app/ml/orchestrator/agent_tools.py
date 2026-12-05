@@ -27,6 +27,7 @@ from app.ml.treatment_advisor import (
 from app.ml.treatment_advisor.banned_matcher import fold_text
 from app.ml.disease_detection.classes import DISEASE_METADATA
 from app.ml.growth_guide.database import CROP_GROWTH_GUIDES
+from app.integrations import mandi, weather
 
 logger = logging.getLogger("agrimind.agent_tools")
 
@@ -40,6 +41,8 @@ TOOL_LABELS: Dict[str, str] = {
     "lookup_crop_disease": f"PlantVillage Disease Knowledge Base ({len(DISEASE_METADATA)} classes)",
     "get_growth_guide": "ICAR Crop Growth Guide",
     "estimate_crop_economics": "AgriMind Economic Engine (static reference prices)",
+    "get_weather_forecast": "Open-Meteo Live Weather Forecast",
+    "get_mandi_prices": "Agmarknet Live Mandi Prices (data.gov.in)",
 }
 
 TOOL_INTENTS: Dict[str, str] = {
@@ -50,6 +53,8 @@ TOOL_INTENTS: Dict[str, str] = {
     "lookup_crop_disease": "disease_diagnosis",
     "get_growth_guide": "growth_guide",
     "estimate_crop_economics": "market_economics",
+    "get_weather_forecast": "weather_irrigation",
+    "get_mandi_prices": "market_economics",
 }
 
 TOOL_ICONS: Dict[str, str] = {
@@ -60,6 +65,8 @@ TOOL_ICONS: Dict[str, str] = {
     "lookup_crop_disease": "🔬",
     "get_growth_guide": "🌱",
     "estimate_crop_economics": "📊",
+    "get_weather_forecast": "🌦️",
+    "get_mandi_prices": "💹",
 }
 
 DEFAULT_TANK_LITRES = 15.0
@@ -1146,6 +1153,63 @@ def _tool_estimate_crop_economics(a: Dict[str, Any], context: Dict[str, Any]) ->
     }
 
 
+def _tool_get_weather_forecast(a: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
+    # The farm's coordinates come from the server-side context, never from the model's arguments,
+    # so they are not sent to the LLM provider.
+    location = context.get("location") or {}
+    if not weather.valid_coordinates(location.get("lat"), location.get("lng")):
+        return {"status": "not_available", "source": weather.SOURCE,
+                "message": "The farm has no location recorded. The farmer can set it on the Weather page "
+                           "(Use my location) to get a forecast."}
+    result = weather.get_forecast(location["lat"], location["lng"])
+    if result.get("status") != "ok":
+        return {"status": "not_available", "source": weather.SOURCE, "message": result.get("message")}
+    days = int(a.get("days") or 3)
+    return {
+        "status": "ok",
+        "source": weather.SOURCE,
+        "attribution": weather.ATTRIBUTION,
+        "current": result["current"],
+        "daily": result["daily"][:days],
+        "advisories": [adv["message"] for adv in result["advisories"]],
+        "notes": result["notes"] + ["Units: °C, mm of rain, % chance of rain, km/h wind, ET₀ in mm/day."],
+    }
+
+
+# Live price lookups per answer: each distinct filter set is a call to the shared data.gov.in key,
+# so the model cannot spend the key's quota by varying filters (chat itself is rate limited per user).
+MAX_MANDI_LOOKUPS_PER_ANSWER = 2
+
+
+def _tool_get_mandi_prices(a: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
+    context["mandi_lookups"] = context.get("mandi_lookups", 0) + 1
+    if context["mandi_lookups"] > MAX_MANDI_LOOKUPS_PER_ANSWER:
+        return {"status": "not_available", "source": mandi.SOURCE,
+                "message": f"At most {MAX_MANDI_LOOKUPS_PER_ANSWER} price lookups per answer. Answer with the "
+                           "prices already retrieved, or ask the farmer to narrow the question."}
+    location = context.get("location") or {}
+    # An explicit state from the model is validated by get_prices; the farm's recorded state is used
+    # only if it is a valid filter (e.g. not typed in Devanagari), otherwise all states are searched.
+    state = a.get("state") or mandi.usable_state(location.get("state"))
+    result = mandi.get_prices(a["commodity"], state=state, district=a.get("district"), market=a.get("market"))
+    if result.get("status") != "ok":
+        return {"status": "not_available", "source": mandi.SOURCE, "message": result.get("message"),
+                "filters": result.get("filters")}
+    return {
+        "status": "ok",
+        "source": mandi.SOURCE,
+        "unit": result["unit"],
+        "filters": result["filters"],
+        "latest_arrival_date": result["latest_arrival_date"],
+        "summary": result["summary"],
+        "markets": [
+            {k: r.get(k) for k in ("market", "district", "variety", "arrival_date", "min_price", "max_price", "modal_price")}
+            for r in result["records"][:8]
+        ],
+        "notes": result["notes"],
+    }
+
+
 # ─── Tool Registry & Declarations ────────────────────────────────────────────
 
 # Declarations are sent with every LLM request, so the wording is kept short (Groq's free plan allows
@@ -1270,6 +1334,30 @@ _TOOLS: Dict[str, Dict[str, Any]] = {
         "required": ["crop", "area_acres"],
         "params": {"crop": _CROP_PARAM, "area_acres": _AREA_PARAM},
     },
+    "get_weather_forecast": {
+        "fn": _tool_get_weather_forecast,
+        "description": (
+            "Live weather for the farmer's recorded farm location (Open-Meteo): current conditions, daily "
+            "forecast (temperature, rain, chance of rain, ET0, wind) and spray/irrigation/heat/frost advisories."
+        ),
+        "required": [],
+        "params": {"days": {"type": "number", "range": (1, 7), "description": "Forecast days to return (default 3)."}},
+    },
+    "get_mandi_prices": {
+        "fn": _tool_get_mandi_prices,
+        "description": (
+            "Latest reported wholesale mandi prices (Agmarknet, Rs per quintal) for a commodity. The state "
+            "defaults to the farm's state."
+        ),
+        "required": ["commodity"],
+        "params": {
+            "commodity": {"type": "string", "min_len": 2, "max_len": 60, "latin": True,
+                          "description": "In English, e.g. Onion, Wheat, Cotton, Soyabean."},
+            "state": {"type": "string", "max_len": 60, "latin": True},
+            "district": {"type": "string", "max_len": 60, "latin": True},
+            "market": {"type": "string", "max_len": 60, "latin": True, "description": "Mandi (APMC) name."},
+        },
+    },
 }
 
 
@@ -1324,6 +1412,15 @@ def _summarize(name: str, args: Dict[str, Any], result: Dict[str, Any]) -> str:
         return f"{head} → {cands or 'no symptom match'}"
     if name == "get_growth_guide":
         return f"{head} → {result.get('crop')}: {len(result.get('stages', []))} stages"
+    if name == "get_weather_forecast":
+        days = result.get("daily") or []
+        today = days[0] if days else {}
+        return (f"{head} → today max {today.get('t_max_c')} °C, rain {today.get('rain_mm')} mm; "
+                f"{len(result.get('advisories') or [])} advisories")
+    if name == "get_mandi_prices":
+        s = result.get("summary") or {}
+        return (f"{head} → {s.get('markets_reporting')} markets on {result.get('latest_arrival_date')}, "
+                f"modal ₹{s.get('lowest_modal_price')}–{s.get('highest_modal_price')}/quintal")
     if name == "estimate_crop_economics":
         return f"{head} → net profit ₹{(result.get('total') or {}).get('net_profit_rs')} (static reference prices)"
     return f"{head} → ok"

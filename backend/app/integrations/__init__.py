@@ -1,0 +1,36 @@
+"""
+AgriMind AI — Live external data (weather, mandi prices). No DB access; never raises.
+
+Shared HTTP helper: a GET with a timeout and a response-size cap, so a misbehaving upstream cannot
+exhaust memory. httpx's own INFO logging (which prints full request URLs, including the
+data.gov.in `api-key` query parameter) is silenced here, wherever these clients are imported.
+"""
+
+import logging
+from typing import Any, Dict, Optional
+
+import httpx
+
+logging.getLogger("httpx").setLevel(logging.WARNING)
+
+MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+
+
+class ResponseTooLarge(httpx.HTTPError):
+    """The upstream body exceeded MAX_RESPONSE_BYTES (handled like any other HTTP failure)."""
+
+
+def bounded_get(url: str, params: Dict[str, Any], timeout: float, max_bytes: int = MAX_RESPONSE_BYTES,
+                transport: Optional[httpx.BaseTransport] = None) -> httpx.Response:
+    """GET that reads at most `max_bytes` of body; raises ResponseTooLarge beyond that."""
+    with httpx.Client(timeout=timeout, transport=transport) as client:
+        with client.stream("GET", url, params=params) as resp:
+            declared = resp.headers.get("content-length")
+            if declared and declared.isdigit() and int(declared) > max_bytes:
+                raise ResponseTooLarge("response too large")
+            body = bytearray()
+            for chunk in resp.iter_bytes():
+                body.extend(chunk)
+                if len(body) > max_bytes:
+                    raise ResponseTooLarge("response too large")
+            return httpx.Response(resp.status_code, headers=resp.headers, content=bytes(body), request=resp.request)

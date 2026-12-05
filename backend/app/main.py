@@ -17,11 +17,12 @@ from app.config import (
     PROJECT_DESCRIPTION, CORS_ORIGINS, MIN_SECRET_KEY_LENGTH, SECRET_KEY_IS_EPHEMERAL
 )
 from app.database import init_db
+from app.integrations import mandi
 from app.ml.llm_provider import llm_service
 from app.routers import (
     auth_router, farm_router, chat_router,
     disease_router, crop_router, treatment_router, growth_guide_router,
-    soil_advisory_router
+    soil_advisory_router, weather_router, market_router
 )
 
 
@@ -48,6 +49,11 @@ async def lifespan(app: FastAPI):
     if not any(p["configured"] for p in llm_status["providers"]):
         print("⚠️ No LLM API key configured: the chatbot will use fixed specialist answers. "
               "Start uvicorn with --env-file .env")
+    print("🌦️ Live weather: Open-Meteo (free, no key; non-commercial use, CC BY 4.0)")
+    if mandi.is_configured():
+        print("💹 Live mandi prices: Agmarknet via data.gov.in (configured)")
+    else:
+        print("ℹ️ Live mandi prices: not configured (set DATA_GOV_IN_API_KEY, a free key from data.gov.in)")
     if SECRET_KEY_IS_EPHEMERAL:
         print(f"⚠️ SECRET_KEY is missing, a known default or shorter than {MIN_SECRET_KEY_LENGTH} characters: "
               "using a random key for this run, so everyone must sign in again after each restart. "
@@ -118,6 +124,8 @@ app.include_router(crop_router, prefix=API_V1_PREFIX)
 app.include_router(treatment_router, prefix=API_V1_PREFIX)
 app.include_router(growth_guide_router, prefix=API_V1_PREFIX)
 app.include_router(soil_advisory_router, prefix=API_V1_PREFIX)
+app.include_router(weather_router, prefix=API_V1_PREFIX)
+app.include_router(market_router, prefix=API_V1_PREFIX)
 
 
 # ─── Health Check ─────────────────────────────────────────────────────────────

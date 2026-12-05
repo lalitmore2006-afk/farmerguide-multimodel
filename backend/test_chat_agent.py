@@ -502,7 +502,7 @@ def test_both_providers_failing_gives_the_deterministic_answer_with_a_sanitized_
     assert len(http.to("generativelanguage")) == 1  # 400 is not retried
     assert len(http.to("api.openai.com")) == 1      # 404 is not retried
     assert_chat_contract(out)
-    assert "not integrated" in out["response_text"]  # the deterministic market answer
+    assert "not set up" in out["response_text"]  # the deterministic market answer (no data.gov.in key)
     assert not any(m.startswith("LLM (") for m in out["models_used"])
     reason = thought_details(out, FALLBACK_STAGE)
     assert len(reason) == 1
@@ -1024,7 +1024,7 @@ def test_deterministic_market_answer_has_no_fake_mandi_prices():
     text = out["response_text"]
     assert "Pune" not in text and "Nashik" not in text and "Pune APMC" not in text
     assert "₹" not in text  # onion has no reference economics, so no price at all
-    assert "not integrated" in text
+    assert "not set up" in text  # no data.gov.in key in tests
     assert "Agmarknet" in text and "eNAM" in text
     assert out["intent"] == "market_economics"
     assert out["confidence"] is None

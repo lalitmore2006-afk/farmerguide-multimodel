@@ -12,7 +12,7 @@ AgriMind AI is an advisory web platform for Indian farmers. Logged-in users can 
 - Get soil-health and fertilizer-bag calculations, based on ICAR norms.
 - Use a chat advisor that routes questions to those engines.
 
-Weather and mandi-price features are placeholders only (`FeaturePlaceholder.jsx`, "Step 6" and "Step 7").
+- See the live weather forecast (Open-Meteo, no key) with spray, irrigation, heat and frost advisories, and daily mandi prices (Agmarknet via data.gov.in, needs a free `DATA_GOV_IN_API_KEY`). Both are in `backend/app/integrations/` (Phase 5).
 
 **Standing directive** (updated by the user on 2026-12-04, replacing the old "no new features" rule in `project_status.md` §9):
 - Treat this as a professional, production-grade product. Where something is missing or mismatched, add or fix it properly, not only the known gaps.

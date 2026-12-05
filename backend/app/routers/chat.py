@@ -123,8 +123,18 @@ def send_message(
     # The user's first farm as context: recorded agronomic values only (no invented defaults,
     # and not the farm's name)
     active_farm = None
+    farm_location = None
     farm_rec = db.query(Farm).filter(Farm.owner_id == user_id).first()
     if farm_rec:
+        # For the live weather/mandi tools only (server side); coordinates never go into the prompt.
+        # Like the Weather page's default: the first farm with a recorded location, else this farm.
+        located = farm_rec if farm_rec.location_lat is not None and farm_rec.location_lng is not None else (
+            db.query(Farm).filter(Farm.owner_id == user_id, Farm.location_lat.isnot(None),
+                                  Farm.location_lng.isnot(None)).first() or farm_rec)
+        farm_location = {k: v for k, v in {
+            "lat": located.location_lat, "lng": located.location_lng,
+            "state": located.state, "district": located.district,
+        }.items() if v is not None and v != ""}
         recorded = {
             "soil_type": farm_rec.soil_type,
             "area_acres": farm_rec.area_acres,
@@ -189,6 +199,7 @@ def send_message(
         user_farm=active_farm,
         conversation_history=conversation_history,
         active_scan=active_scan,
+        farm_location=farm_location,
     )
 
     # ─── 3. Store the reply: a second, short transaction ───

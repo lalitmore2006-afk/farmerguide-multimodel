@@ -21,6 +21,8 @@ paths:
 | treatment.py | `/treatment` | all (router-level) | POST recommend, POST safety-check, GET pesticides / organic / banned-list |
 | growth_guide.py | `/growth-guide` | all (router-level) | POST schedule, GET crops, GET `/{crop_name}` |
 | soil_advisory.py | `/soil` | all (router-level) | POST advisory, GET benchmarks / crops / fertilizers |
+| weather.py | `/weather` | all; rate limited per user | GET `forecast?farm_id=` (defaults to the first farm with a location; 404 no farm, 409 farm has no location, 503 service unavailable or rate limited) |
+| market.py | `/market` | all; `prices` rate limited per user | GET `status` (`{configured, source}`), GET `prices?commodity&state&district&market` (200 for `ok`/`no_data`, 422 invalid input, 503 not configured or unavailable) |
 
 Authenticated routes scope every query to the current user, for example `Farm.owner_id == current_user.id` and `ChatSession.user_id == current_user.id`. New endpoints must do the same.
 
@@ -32,6 +34,7 @@ Authenticated routes scope every query to the current user, for example `Farm.ow
 - There are no migrations. `init_db()` only creates missing tables, so a schema change to an existing table needs the user's decision (for example, recreating the dev DB).
 
 ## Data flow
+- **Live data** (`app/integrations/`): `weather.get_forecast(lat, lon)` rounds coordinates to 2 decimals before sending or caching, and computes advisories only from the returned numbers. `mandi.get_prices(...)` reads the dataset's field ids from the API's `field` list, so differently named data.gov.in resources work, and never logs the key. Both cache results for `WEATHER_CACHE_SECONDS`/`MANDI_CACHE_SECONDS` and expose an `_http_get` seam that tests patch.
 - **Disease detection:** checks the extension against `ALLOWED_IMAGE_EXTENSIONS` and the size against `MAX_UPLOAD_SIZE_MB`, runs `detector.predict` in the threadpool, one inference at a time (`_INFERENCE_SLOTS` semaphore). Only `InvalidImageError` (undecodable bytes) gives a 400; any other failure is a logged, generic 500, and in both cases nothing is saved. It then saves the image to `uploads/<uuid><ext>` (also in the threadpool), stores a `DiseaseScan` whose `id` is that uuid, and returns `{scan_id, image_url, **prediction}`.
 - **Chat message** (`POST /chat/message`) runs in two short transactions, so no DB connection is held while the orchestrator works (up to `LLM_AGENT_TIME_BUDGET_SECONDS`):
   1. Gets the caller's session or creates one, reads the last 10 earlier messages as history, builds the farm and scan context, then saves the user message (plus the session title on the first message) and commits. Only plain values cross this commit, because it expires every ORM object, `current_user` included.

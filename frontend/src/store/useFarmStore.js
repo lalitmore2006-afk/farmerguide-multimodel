@@ -44,6 +44,21 @@ export const useFarmStore = create((set, get) => ({
     }
   },
 
+  // Partial update (PATCH /farms/{id}): only the fields in `changes` are sent.
+  updateFarm: async (farmId, changes) => {
+    try {
+      const response = await api.patch(`/farms/${farmId}`, changes);
+      const updated = response.data;
+      set({
+        farms: get().farms.map((f) => (f.id === updated.id ? updated : f)),
+        activeFarm: get().activeFarm?.id === updated.id ? updated : get().activeFarm,
+      });
+      return { success: true, farm: updated };
+    } catch (err) {
+      return { success: false, message: getErrorMessage(err, 'Failed to update farm') };
+    }
+  },
+
   setActiveFarm: (farm) => {
     set({ activeFarm: farm });
   },

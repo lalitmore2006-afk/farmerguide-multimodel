@@ -465,3 +465,28 @@ Six regression tests were added.
 - Behind a proxy, the per-IP limits see the proxy's address.
 - The JWT is kept in `localStorage`, with no revocation.
 - Python dependencies have not been audited.
+
+### 2026-12-05 — Phase 5: live weather and mandi prices (branch `phase5-live-data`)
+**Added** (free sources only; details in `.claude/rules/backend.md`, `ml-components.md`, `security.md`)
+- **Weather** (`app/integrations/weather.py`, `GET /weather/forecast`): Open-Meteo forecast for the farm's location (no key; free for non-commercial use, CC BY 4.0, attribution shown). Deterministic advisories computed only from the forecast numbers: spray (rain ≥60 % or ≥2 mm, wind >15 km/h), 3-day rain vs. ET₀ water balance, heat (≥40 °C) and frost (≤4 °C).
+- **Mandi prices** (`app/integrations/mandi.py`, `GET /market/status`, `GET /market/prices`): Agmarknet daily prices via data.gov.in (free key, `DATA_GOV_IN_API_KEY`). Field ids are read from the API's own field list, so differently named resources work. Without a key every path says "not set up" and points to Agmarknet/eNAM.
+- **Chat:** agent tools `get_weather_forecast` and `get_mandi_prices`; the rule-based path answers weather and market questions from the same live data. Farm coordinates never enter the LLM context.
+- **Frontend:** `WeatherPage` (forecast, advisories, "Use my location" or typed coordinates saved to the farm) and `MarketPrices` replace the "Step 6/7" placeholders.
+- **FarmSetup:** the made-up default soil test (N 140, P 35, K 200, pH 6.8, OC 0.65) and default soil type/water/irrigation are gone; blank means "not known" and is stored as null.
+
+**Independent review**
+- security-reviewer: no critical/high. Fixed all 5 medium/low: per-answer cap of 2 price lookups in chat (shared key quota), upstream text sanitised before the LLM/Markdown, httpx INFO logging silenced (URL contains the key), 2 MB response cap and timeout clamp, invalid-input message no longer echoes input.
+- code-reviewer: approve with fixes. Fixed: missing min/max price shown as ₹0 in chat (now "–"), market count counted varieties, silent truncation at 500 records (now disclosed), a non-English recorded farm state broke the lookup (now searches all states), chat and Weather page could pick different farms, a stale forecast could overwrite a newer one, dead code.
+- 11 regression tests added for these findings.
+
+**Verification**
+- `pytest test_live_data.py test_security.py test_api_hardening.py test_chat_agent.py test_llm_providers.py test_llm_orchestrator.py test_system_accuracy.py test_step5.py` (keys blank): **357 passed**. `test_live_data.py`: 41 tests, all network mocked.
+- `test_step0`–`4`: exit 0. `agrimind.db` hash unchanged.
+- ruff, `npm run lint` and `npm run build`: clean.
+- Two `test_chat_agent.py` assertions changed from "not integrated" to "not set up" (intended wording change).
+
+**Not verified / limitations**
+- No live call to Open-Meteo or data.gov.in was made. The default `MANDI_RESOURCE_ID` (`9ef84268-…`) is unconfirmed, and whether data.gov.in filters are case-sensitive is unknown. Needs the user's free key and one approved live check.
+- Open-Meteo's free API is non-commercial only.
+- Caches and limits are per process. Price lookups read at most 500 records (disclosed when hit).
+- `pages/FeaturePlaceholder.jsx` is no longer used (kept; deleting needs approval).

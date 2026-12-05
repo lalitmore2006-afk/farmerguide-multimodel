@@ -70,9 +70,14 @@ os.environ["UPLOAD_DIR"] = str(TEST_UPLOAD_DIR)
 os.environ["GROQ_API_KEY"] = ""
 os.environ["GEMINI_API_KEY"] = ""
 os.environ["OPENAI_API_KEY"] = ""
+# Live data: no mandi key, and an unresolvable weather host, so an unmocked call fails fast instead of
+# reaching a real service.
+os.environ["DATA_GOV_IN_API_KEY"] = ""
+os.environ["OPEN_METEO_BASE_URL"] = "https://open-meteo.invalid/v1/forecast"
 # The whole suite signs in from one TestClient address, so the production limits would trip. The
 # limiter itself is tested with low limits in test_security.py.
-for _limit in ("RATE_LIMIT_LOGIN", "RATE_LIMIT_LOGIN_IP", "RATE_LIMIT_REGISTER", "RATE_LIMIT_CHAT", "RATE_LIMIT_DISEASE"):
+for _limit in ("RATE_LIMIT_LOGIN", "RATE_LIMIT_LOGIN_IP", "RATE_LIMIT_REGISTER", "RATE_LIMIT_CHAT", "RATE_LIMIT_DISEASE",
+               "RATE_LIMIT_LIVE_DATA"):
     os.environ[_limit] = "100000/60"
 
 
@@ -105,6 +110,8 @@ def verify_isolation() -> None:
         raise RuntimeError("Tests are bound to the real uploads/ folder; refusing to run.")
     if config.GROQ_API_KEY or config.GEMINI_API_KEY or config.OPENAI_API_KEY:
         raise RuntimeError("An LLM API key is set inside the test process; refusing to run.")
+    if config.DATA_GOV_IN_API_KEY or not config.OPEN_METEO_BASE_URL.startswith("https://open-meteo.invalid"):
+        raise RuntimeError("Live weather/mandi services are reachable from the test process; refusing to run.")
 
 
 def auth_headers(client) -> dict:

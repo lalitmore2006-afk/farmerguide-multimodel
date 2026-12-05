@@ -20,8 +20,10 @@ paths:
   | `/treatment` | `TreatmentAdvisor` |
   | `/growth-guide` | `GrowthGuide` |
   | `/soil-advisory` | `SoilAdvisory` |
+  | `/weather` | `WeatherPage` (forecast for the selected farm; on 409 it lets the farmer save the farm location from the browser's geolocation or typed coordinates via `PATCH /farms/{id}`) |
+  | `/market` | `MarketPrices` (`/market/status` and `/market/prices`; shows not-configured, no-data and error states with links to Agmarknet/eNAM) |
 
-  `/weather` and `/market` render `FeaturePlaceholder`, because those features are not implemented.
+  `pages/FeaturePlaceholder.jsx` is no longer routed.
 - New navigable pages need a route in `App.jsx` and an entry in `Sidebar.jsx`.
 
 ## Data & state
@@ -30,7 +32,7 @@ paths:
   - Stored scan images (`image_url` = `/uploads/<uuid>.<ext>`) are private: render them with `components/AuthImage.jsx`, which fetches `/disease/images/<name>` with the token and shows an object URL. A plain `<img src="/uploads/…">` no longer works.
 - Global state uses Zustand stores in `src/store/`:
   - `useAuthStore`: user, token, login, register and logout. It is backed by `localStorage`.
-  - `useFarmStore`: the user's farms.
+  - `useFarmStore`: the user's farms (`fetchFarms`, `createFarm`, `updateFarm`, `setActiveFarm`).
 
   Pages keep their own UI state in `useState`.
 - Error pattern: read `err.response?.data?.detail` and show it with `react-hot-toast`.

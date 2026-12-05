@@ -15,8 +15,8 @@ export const Sidebar = () => {
     { to: '/treatment', label: 'Pesticide & Treatment', icon: <RiMedicineBottleLine />, badge: 'Active' },
     { to: '/growth-guide', label: 'Crop Growth Guide', icon: <RiSeedlingLine />, badge: 'Active' },
     { to: '/soil-advisory', label: 'Soil Health & Fertilizer', icon: <FiLayers />, badge: 'Active' },
-    { to: '/weather', label: 'Weather & Irrigation', icon: <FiCloudRain />, badge: 'Step 6' },
-    { to: '/market', label: 'Market Prices', icon: <FiTrendingUp />, badge: 'Step 7' },
+    { to: '/weather', label: 'Weather & Irrigation', icon: <FiCloudRain />, badge: 'Live' },
+    { to: '/market', label: 'Market Prices', icon: <FiTrendingUp />, badge: 'Live' },
     { to: '/farm-setup', label: 'Farm Profiles', icon: <FiMapPin />, badge: null },
   ];
 

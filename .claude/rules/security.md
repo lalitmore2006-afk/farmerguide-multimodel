@@ -35,6 +35,13 @@ paths:
 - A request refused by the per-email login limit still counts against the per-IP limit (slightly faster lockout; accepted).
 - Python dependencies have not been audited (`pip-audit` is not installed).
 
+## Live data (Phase 5)
+- Farm coordinates go only to Open-Meteo, rounded to 2 decimals (~1 km), and are never put into the LLM context (only district and state are).
+- The data.gov.in key travels only as a query parameter to `api.data.gov.in` and is never logged; base URLs must be `https://`.
+- `/weather` and `/market/prices` are authenticated, rate limited per user (`RATE_LIMIT_LIVE_DATA`), and the weather route is scoped to the caller's farms. In chat, the agent may make at most `MAX_MANDI_LOOKUPS_PER_ANSWER` (2) price lookups per answer, so it cannot drain the shared key's quota.
+- Upstream text (market, district, variety…) is reduced to `[A-Za-z0-9 .,&()/'-]`, 60 characters, before it reaches the LLM or a Markdown table (prompt/Markdown injection). Invalid-input messages never echo the input.
+- `app/integrations/__init__.py` silences httpx INFO logging (it would print the URL with the key), caps response bodies at 2 MB (`bounded_get`), and `LIVE_DATA_TIMEOUT_SECONDS` is clamped to 1–30 s.
+
 ## Rules
 - A 500 response never contains exception text. Call `logger.exception(...)` and return a generic `detail` (fixed in Phase 2 in the crop, treatment, growth-guide and disease routers).
 - Never print, log or commit `backend/.env`, real keys or JWTs. Pass LLM keys through `_redact_key` in any log line.

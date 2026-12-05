@@ -16,6 +16,7 @@ React SPA (Vite :5173) ──/api/v1 + JWT Bearer──► FastAPI (:8000) route
 |---|---|---|
 | HTTP/API | `backend/app/routers/*.py` | Auth dependency, validation, DB reads and writes, calling ML modules, response shaping |
 | Data | `app/models/__init__.py`, `app/schemas/__init__.py`, `app/database.py` | ORM tables, Pydantic I/O contracts, sessions, `init_db()` |
+| Live data | `backend/app/integrations/*.py` | Clients for free external APIs (Open-Meteo weather, data.gov.in mandi prices): validation, TTL cache, status dicts, never raise, never invent values. **No DB access.** |
 | Intelligence | `backend/app/ml/**` | Inference, rule engines, intent analysis, orchestration, LLM calls. **No DB access.** Routers pass context in as dicts. |
 | Config | `app/config.py` | Every setting comes from environment variables, with defaults |
 | UI | `frontend/src/**` | Pages per feature, Zustand stores, the single Axios client |
@@ -25,7 +26,7 @@ React SPA (Vite :5173) ──/api/v1 + JWT Bearer──► FastAPI (:8000) route
    ```
    {response_text, intent, intent_label, models_used, confidence, thought_process[], entities_extracted, latency_ms, suggested_actions[]}
    ```
-   `routers/chat.py` stores `intent_label` as `intent_detected`, plus `models_used` and `confidence`. It attaches `thought_process`, `suggested_actions` and `latency_ms` to the `ChatMessageResponse`; those three are **not stored**, so they don't come back when you reload history. `pages/ChatPage.jsx` renders them. Each thought is `{stage, icon, detail, duration_ms}`.
+   `process_query` also takes an optional `farm_location` (`{lat, lng, state, district}`, non-null values only), which `routers/chat.py` builds from the first farm; coordinates are used only for the weather tool and are never put into the LLM context. `routers/chat.py` stores `intent_label` as `intent_detected`, plus `models_used` and `confidence`. It attaches `thought_process`, `suggested_actions` and `latency_ms` to the `ChatMessageResponse`; those three are **not stored**, so they don't come back when you reload history. `pages/ChatPage.jsx` renders them. Each thought is `{stage, icon, detail, duration_ms}`.
 2. **Specialist handler:** every `_reason_<intent>` method returns `(result_dict, models_used)`, where `result_dict` has `advisory_markdown` and optionally `suggested_actions` and `confidence`. The handlers run only on the deterministic path (no LLM provider available, or all failed). Their `advisory_markdown` is returned after `_validate_guardrails`. On the agent path, the LLM calls the tools in `agent_tools.py` instead (see `ml-components.md`).
 3. **Disease detection:** `detector.predict()` returns a dict that includes `crop`, `disease`, `confidence`, `is_healthy`, `treatment`, `pesticide`, `dosage`, `is_valid_leaf` and `top_candidates`. `routers/disease.py` persists the core fields to `DiseaseScan` and returns `{scan_id, image_url, **prediction}`. `pages/DiseaseDetection.jsx` hides treatment when `is_valid_leaf === false`. Chat links a scan by matching `image_url` against `DiseaseScan.image_path`.
 4. **Auth:** `POST /auth/login` and `POST /auth/register` return `{access_token, token_type, user}`. `useAuthStore` stores these in `localStorage` (`agrimind_token`, `agrimind_user`), and `services/api.js` sends the token as `Authorization: Bearer`.
@@ -38,6 +39,7 @@ React SPA (Vite :5173) ──/api/v1 + JWT Bearer──► FastAPI (:8000) route
 - **Knowledge lives in code.** Pesticides, soil benchmarks, growth guides and the crop catalog are Python dicts. The `crop_info`, `pesticide_info` and `market_prices` tables are unused.
 - **Env loading.** Nothing calls `load_dotenv`; the env file has to be supplied by uvicorn's `--env-file` or by VS Code.
 - **Dev-only wiring.** CORS allows only localhost; the frontend relies on the Vite proxy, and no production base URL exists.
+- **Live data is optional.** Weather and mandi failures come back as a status (`unavailable`, `rate_limited`, `not_configured`, `no_data`, `invalid_input`); pages, tools and handlers show that honestly and never fall back to made-up numbers. Caches and limits are per process.
 - **The LLM is optional.** Every chat path must still work, returning the specialist output, when no keys are configured or the provider fails.
 
 ## Change checklists
