@@ -26,6 +26,9 @@ SUPPORTED_EXTENSIONS = {".pdf", ".txt", ".md"}
 LANGUAGES = {"en", "hi", "mr"}
 # Hindi/Marathi files whose letters are less than this share Devanagari are treated as legacy-font garbage.
 MIN_DEVANAGARI_RATIO = 0.5
+# Ingestion limits (a huge or hostile PDF must not exhaust memory or time): larger files are skipped.
+MAX_FILE_BYTES = 50 * 1024 * 1024
+MAX_PDF_PAGES = 1000
 # Files in the documents folder that are never documents.
 RESERVED_FILES = {"sources.json", "sources.example.json", "readme.md"}
 SOURCES_FILE = "sources.json"
@@ -93,6 +96,10 @@ def load_sources(docs_dir: Path, warn: Callable[[str], None]) -> Dict[str, Dict[
 
 # ─── Reading Documents ───────────────────────────────────────────────────────
 
+class DocumentTooLarge(ValueError):
+    """A document over the ingestion limits."""
+
+
 def read_pages(path: Path) -> List[Tuple[Optional[int], str]]:
     """[(page number or None, text)]. PDF pages are 1-based; a .txt/.md file is one page unless it contains
     form-feed page breaks (as pdftotext writes), which are numbered from 1."""
@@ -101,6 +108,8 @@ def read_pages(path: Path) -> List[Tuple[Optional[int], str]]:
         from pypdf import PdfReader
 
         reader = PdfReader(str(path))
+        if len(reader.pages) > MAX_PDF_PAGES:
+            raise DocumentTooLarge(f"{len(reader.pages)} pages (limit {MAX_PDF_PAGES})")
         return [(i, normalize_text(page.extract_text() or "")) for i, page in enumerate(reader.pages, start=1)]
     raw = path.read_text(encoding="utf-8-sig", errors="replace")
     parts = raw.split("\f")
@@ -202,6 +211,11 @@ def build_index(
             warn(f"{name}: unsupported file type (use PDF, .txt or .md); skipped.")
             report["skipped"].append((name, "unsupported type"))
             continue
+        size = path.stat().st_size
+        if size > MAX_FILE_BYTES:
+            warn(f"{name}: {size / 1048576:.1f} MB is over the {MAX_FILE_BYTES / 1048576:.0f} MB limit; skipped.")
+            report["skipped"].append((name, "too large"))
+            continue
         digest = file_sha256(path)
         meta_fields = {k: meta[k] for k in ("title", "publisher", "language", "url", "licence_note")}
 
@@ -219,6 +233,10 @@ def build_index(
 
         try:
             pages = read_pages(path)
+        except DocumentTooLarge as ex:
+            warn(f"{name}: {ex}; skipped.")
+            report["skipped"].append((name, "too large"))
+            continue
         except Exception as ex:  # noqa: BLE001 — a corrupt PDF must not stop the other files
             warn(f"{name}: could not be read ({type(ex).__name__}: {ex}); skipped.")
             report["skipped"].append((name, "unreadable"))

@@ -264,10 +264,22 @@ def _tank_litres(text: str) -> Tuple[float, bool]:
     return DEFAULT_TANK_LITRES, False
 
 
+_MD_SPECIAL = re.compile(r"([\\`*_\[\]()])")
+
+
+def md_escape(text: Any) -> str:
+    """Document text and sources.json fields as literal Markdown on one line: links, images, emphasis and
+    code are escaped, and a leading '#' or '>' cannot start a heading or a quote."""
+    out = _MD_SPECIAL.sub(r"\\\1", " ".join(str(text or "").split()))
+    if out[:1] in ("#", ">"):
+        out = "\\" + out
+    return out
+
+
 def _source_line(passage: Dict[str, Any]) -> str:
     """'Title — Publisher, p. 12' from the library's recorded provenance (never model text)."""
-    title = " ".join(str(passage.get("title") or "Untitled document").split())
-    publisher = " ".join(str(passage.get("publisher") or "").split())
+    title = md_escape(passage.get("title") or "Untitled document")
+    publisher = md_escape(passage.get("publisher"))
     page = passage.get("page")
     out = f"*{title}*"
     if publisher:
@@ -666,6 +678,10 @@ class AgriculturalOrchestrator:
         the server log only) and stop_chain is True when the answer failed the grounding check: the
         rule-based engines then answer instead of another provider."""
         messages: List[Dict[str, Any]] = list(base_messages)
+        # Per-run tool limits start again for each provider (that provider's conversation has none of the
+        # earlier results); citation keys stay shared so a passage keeps its key across runs.
+        tool_context["mandi_lookups"] = 0
+        tool_context["knowledge_searches"] = 0
         calls_made: List[Tuple[str, Dict[str, Any]]] = []
         who = provider_display_name(provider.name)
         label = f"{who} ({provider.model})"
@@ -1767,13 +1783,6 @@ class AgriculturalOrchestrator:
         thoughts: List[Dict[str, Any]]
     ) -> Tuple[Dict[str, Any], List[str]]:
         t_gen = time.time()
-        thoughts.append({
-            "stage": "Capabilities Overview",
-            "icon": "🌱",
-            "detail": "No specialist engine matched the question; listed what AgriMind can answer offline.",
-            "duration_ms": max(0.1, round((time.time() - t_gen) * 1000, 1)),
-        })
-
         weather_note = ""
         if analysis.get("intent") == "weather_irrigation":
             weather_note, ok = self._live_weather_markdown(analysis.get("farm_location") or {}, thoughts)
@@ -1792,6 +1801,12 @@ class AgriculturalOrchestrator:
                 "suggested_actions": [],
             }, [LIBRARY_LABEL]
 
+        thoughts.append({
+            "stage": "Capabilities Overview",
+            "icon": "🌱",
+            "detail": "No specialist engine matched the question; listed what AgriMind can answer offline.",
+            "duration_ms": max(0.1, round((time.time() - t_gen) * 1000, 1)),
+        })
         md = (
             f"{weather_note}"
             f"👋 **Namaste! I am AgriMind AI**, your farming advisor.\n\n"
@@ -1830,9 +1845,10 @@ class AgriculturalOrchestrator:
             return ""
         best = hits[0]
         thoughts.append({
-            "stage": "Document library search",
+            "stage": "Document library excerpts",
             "icon": "📚",
-            "detail": (f"Query: {query[:100]!r} → {len(hits)} passage(s); best: "
+            "detail": (f"No specialist engine matched the question; searched the document library for {query[:100]!r} "
+                       f"and showed {len(hits)} verbatim excerpt(s); best: "
                        f"{str(best.get('title'))[:80]}{', p. ' + str(best['page']) if best.get('page') else ''}"),
             "duration_ms": max(0.1, round((time.time() - t_lib) * 1000, 1)),
         })
@@ -1843,6 +1859,7 @@ class AgriculturalOrchestrator:
             body = " ".join(str(hit.get("text") or "").split())
             if len(body) > EXCERPT_MAX_CHARS:
                 body = body[:EXCERPT_MAX_CHARS].rsplit(" ", 1)[0] + " …"
+            body = md_escape(body)
             parts.append(f"> {body}\n>\n> — {_source_line(hit)}\n")
         parts.append("Check that a passage fits your crop, region and season, and confirm any dose with the product "
                      "label or your local Krishi Vigyan Kendra (KVK).")

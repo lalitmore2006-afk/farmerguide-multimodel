@@ -20,6 +20,7 @@ empty throwaway folder. Run from backend/ with the venv active:
 """
 
 import hashlib
+import itertools
 import os
 import json
 import re
@@ -447,7 +448,7 @@ def test_deterministic_path_shows_library_excerpts(library):
     assert "Cure the onion bulbs in shade" in text  # verbatim
     assert "— *Onion Storage Guide* — Test Publisher" in text
     assert out["models_used"] == [LIBRARY_LABEL]
-    assert any(t["stage"] == "Document library search" for t in out["thought_process"])
+    assert any(t["stage"] == "Document library excerpts" for t in out["thought_process"])
     assert "Namaste" not in text
 
 
@@ -482,3 +483,88 @@ def test_real_model_hindi_query_finds_english_passage(tmp_path):
     kb = KnowledgeBase(tmp_path / "index", MODEL, min_score=0.0, top_k=2, embedder=embedder)
     hits = kb.search("गेहूं में पीला रतुआ लग गया है, क्या करें?")
     assert hits[0]["source"] == "wheat_rust.txt"
+
+
+# ─── 6. Review Regressions (fc8966b) ─────────────────────────────────────────
+
+def test_per_answer_tool_limits_reset_for_the_next_provider(library):
+    """Provider 1 uses both library searches then fails; provider 2 must still be able to search."""
+    kb = library[0]
+    second = OpenAIProvider(api_key=OPENAI_KEY, model="gpt-second", timeout=5.0, max_retries=0)
+    search = {"query": "yellow rust wheat"}
+    counter = itertools.count(1)
+
+    def handler(n):
+        if n == 1:
+            return openai_reply({"role": "assistant", "content": None, "tool_calls": [
+                openai_call("a1", "search_knowledge_base", search), openai_call("a2", "search_knowledge_base", search)]})
+        if n == 2:
+            from unittest.mock import MagicMock
+            resp = MagicMock()
+            resp.status_code = 400
+            resp.json.return_value = {"error": {"message": "bad request"}}
+            resp.text = "bad request"
+            return resp
+        if n == 3:
+            return openai_reply({"role": "assistant", "content": None, "tool_calls": [
+                openai_call("b1", "search_knowledge_base", search)]})
+        return openai_reply({"role": "assistant", "content": "Grow resistant varieties [K1].\n\nFOLLOW_UPS: More?"})
+
+    with using_library(kb), patch.object(te.llm_service, "providers_in_order",
+                                         return_value=[openai_provider(), second]), \
+            patch("httpx.Client.post", side_effect=lambda url, **kw: handler(next(counter))):
+        out = te.orchestrator.process_query("Yellow rust on wheat, what should I do?")
+    tool_details = [t["detail"] for t in out["thought_process"] if t["stage"] == f"Tool: {LIBRARY_LABEL}"]
+    assert len(tool_details) == 3
+    assert "not_available" not in tool_details[2]  # the second provider's first search ran
+    assert "[K1]" in out["response_text"] and "**Sources**" in out["response_text"]
+
+
+def test_excerpt_path_has_no_capabilities_thought(library, tmp_path):
+    kb = library[0]
+    with using_library(kb), no_llm():
+        out = te.orchestrator.process_query("How should I store onion bulbs after harvest?")
+    stages = [t["stage"] for t in out["thought_process"]]
+    assert "Capabilities Overview" not in stages and "Document library excerpts" in stages
+    empty = KnowledgeBase(tmp_path / "none", FAKE_MODEL, min_score=0.2, top_k=3, embedder=FakeEmbedder())
+    with using_library(empty), no_llm():
+        out = te.orchestrator.process_query("How should I store onion bulbs after harvest?")
+    stages = [t["stage"] for t in out["thought_process"]]
+    assert "Capabilities Overview" in stages and "Document library excerpts" not in stages
+
+
+def test_markdown_in_documents_and_sources_is_escaped(tmp_path):
+    docs = tmp_path / "docs"
+    hostile = ("# Heading [click me](https://evil.example) ![img](https://evil.example/x.png) **bold** `code` "
+               "onion bulbs storage ventilated onion")
+    write_docs(docs, {"onion.txt": hostile},
+               [source("onion.txt", "> Quote [link](https://evil.example)", publisher="*Pub* _x_")])
+    embedder = FakeEmbedder()
+    build_index(docs, tmp_path / "index", embedder, log=lambda _m: None)
+    kb = KnowledgeBase(tmp_path / "index", FAKE_MODEL, min_score=0.2, top_k=3, embedder=embedder)
+    with using_library(kb), no_llm():
+        out = te.orchestrator.process_query("How should I store onion bulbs after harvest?")
+    text = out["response_text"]
+    assert "> \\# Heading \\[click me\\]\\(https://evil.example\\) !\\[img\\]" in text
+    assert "\\*\\*bold\\*\\* \\`code\\`" in text
+    assert "](https://evil.example)" not in text
+    assert "*\\> Quote \\[link\\]\\(https://evil.example\\)* — \\*Pub\\* \\_x\\_" in text
+    calls = [("search_knowledge_base", {"status": "ok", "passages": [
+        {"key": "K1", "title": "# T [a](b)", "publisher": "P_1", "page": 2}]})]
+    cited, _kept, _removed = te.apply_citations("Fact [K1].", calls)
+    assert cited.endswith("- [K1] *\\# T \\[a\\]\\(b\\)* — P\\_1, p. 2")
+
+
+def test_oversized_files_are_skipped(tmp_path, monkeypatch):
+    from app.ml.knowledge_base import ingest
+    docs = tmp_path / "docs"
+    write_docs(docs, {"big.txt": WHEAT_RUST, "long.pdf": make_pdf(["page one text here", "page two text here"]),
+                      "ok.txt": ONION_STORAGE},
+               [source("big.txt", "Big"), source("long.pdf", "Long"), source("ok.txt", "OK")])
+    limit = max((docs / "ok.txt").stat().st_size, (docs / "long.pdf").stat().st_size) + 1
+    monkeypatch.setattr(ingest, "MAX_FILE_BYTES", limit)
+    monkeypatch.setattr(ingest, "MAX_PDF_PAGES", 1)  # long.pdf is under the size limit but has 2 pages
+    (docs / "big.txt").write_bytes(b"x " * limit)
+    report = build_index(docs, tmp_path / "index", FakeEmbedder(), log=lambda _m: None)
+    assert report["indexed"] == ["ok.txt"]
+    assert ("big.txt", "too large") in report["skipped"] and ("long.pdf", "too large") in report["skipped"]

@@ -30,9 +30,13 @@ def weights_dir_for(model_name: str) -> Path:
     return WEIGHTS_ROOT / model_name.rstrip("/").split("/")[-1]
 
 
-def weights_present(model_name: str) -> bool:
-    d = weights_dir_for(model_name)
+def weights_complete(d: Path) -> bool:
+    """The files the loader needs: config, safetensors weights and the fast tokenizer."""
     return (d / "config.json").is_file() and (d / "model.safetensors").is_file() and (d / "tokenizer.json").is_file()
+
+
+def weights_present(model_name: str) -> bool:
+    return weights_complete(weights_dir_for(model_name))
 
 
 def download_weights(model_name: str) -> Path:
@@ -55,7 +59,7 @@ class E5Embedder:
         self._model = None
 
     def available(self) -> bool:
-        return (self.weights_dir / "config.json").is_file() and (self.weights_dir / "model.safetensors").is_file()
+        return weights_complete(self.weights_dir)
 
     def _load(self) -> None:
         if self._model is not None:
@@ -70,7 +74,8 @@ class E5Embedder:
             from transformers import AutoModel, AutoTokenizer
 
             tokenizer = AutoTokenizer.from_pretrained(str(self.weights_dir), local_files_only=True)
-            model = AutoModel.from_pretrained(str(self.weights_dir), local_files_only=True)
+            # safetensors only: a pickle-based .bin file in the folder is never loaded.
+            model = AutoModel.from_pretrained(str(self.weights_dir), local_files_only=True, use_safetensors=True)
             model.eval()
             self._tokenizer = tokenizer
             self._model = model
