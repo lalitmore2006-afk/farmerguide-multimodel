@@ -93,6 +93,15 @@ def send_message(
     # (expire_on_commit), and reading an expired attribute would silently reopen a transaction.
     user_id = current_user.id
 
+    # The farm selected in the UI, checked for ownership before anything is written; else the first farm.
+    farm_query = db.query(Farm).filter(Farm.owner_id == user_id)
+    if data.farm_id:
+        farm_rec = farm_query.filter(Farm.id == data.farm_id).first()
+        if farm_rec is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Farm not found")
+    else:
+        farm_rec = farm_query.first()
+
     # ─── 1. Session, context and the user message: one short transaction ───
     if data.session_id:
         session = db.query(ChatSession).filter(
@@ -120,15 +129,15 @@ def send_message(
         for m in reversed(recent_messages)
     ]
 
-    # The user's first farm as context: recorded agronomic values only (no invented defaults,
-    # and not the farm's name)
+    # The farm as context: recorded agronomic values only (no invented defaults, and not the farm's name)
     active_farm = None
     farm_location = None
-    farm_rec = db.query(Farm).filter(Farm.owner_id == user_id).first()
     if farm_rec:
         # For the live weather/mandi tools only (server side); coordinates never go into the prompt.
-        # Like the Weather page's default: the first farm with a recorded location, else this farm.
-        located = farm_rec if farm_rec.location_lat is not None and farm_rec.location_lng is not None else (
+        # A selected farm is used as it is (never another farm's location). Without a selection, like the
+        # Weather page's default: the first farm with a recorded location, else this farm.
+        has_location = farm_rec.location_lat is not None and farm_rec.location_lng is not None
+        located = farm_rec if data.farm_id or has_location else (
             db.query(Farm).filter(Farm.owner_id == user_id, Farm.location_lat.isnot(None),
                                   Farm.location_lng.isnot(None)).first() or farm_rec)
         farm_location = {k: v for k, v in {

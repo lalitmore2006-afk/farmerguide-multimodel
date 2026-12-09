@@ -18,6 +18,7 @@ All test files live directly in `backend/` and must be run from there with the v
 | `test_api_hardening.py` | pytest | `python -m pytest test_api_hardening.py -v` | No exception text in 500s, unreadable uploads (400, not saved), foliar check fails closed, growth schedule 404/422 and India date |
 | `test_chat_agent.py` | pytest; `httpx.Client.post` mocked, providers pinned | `python -m pytest test_chat_agent.py -v` | Tool-calling agent: Gemini/OpenAI round trips, agent loop limits and fallback, tools, banned-chemical guardrail, deterministic path, `/chat/message` API |
 | `test_accuracy_cleanup.py` | pytest; no network | `python -m pytest test_accuracy_cleanup.py -v` | Whole-name crop/label matching in the treatment engine (`crop_on_label`, `crop_listed`), unmatched problems not prescribed, no invented crop confidence, attributed model benchmarks |
+| `test_chat_farm_context.py` | pytest; `orchestrator.process_query` spied | `python -m pytest test_chat_farm_context.py -v` | Chat `farm_id`: selected farm's values and own location, other user's farm 404 with nothing saved, bounded id, default first farm |
 | `test_live_data.py` | pytest; `app.integrations.weather._http_get` / `mandi._http_get` patched | `python -m pytest test_live_data.py -v` | Open-Meteo parsing, rounding, cache and failures, advisories; mandi field mapping, statuses, key never logged; `/weather` and `/market` endpoints; agent tools and deterministic weather/market answers |
 
 ## Isolation, side effects and fixtures

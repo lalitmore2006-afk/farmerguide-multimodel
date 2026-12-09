@@ -260,6 +260,7 @@ export const ChatPage = () => {
         content: outboundPrompt,
         message_type: imageUrl ? 'image' : 'text',
         image_url: imageUrl,
+        farm_id: activeFarm?.id || null,
       });
 
       // If this started a new session
@@ -294,7 +295,7 @@ export const ChatPage = () => {
       overflow: 'hidden',
     }}>
       {/* Sidebar: Conversation Sessions */}
-      <div style={{
+      <div className="chat-sessions" style={{
         width: '280px',
         backgroundColor: 'var(--bg-sidebar)',
         borderRight: '1px solid var(--border-primary)',
@@ -452,7 +453,7 @@ export const ChatPage = () => {
               </div>
 
               {/* Sample Queries */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-2)', textAlign: 'left', marginTop: 'var(--space-2)' }}>
+              <div className="chat-samples" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-2)', textAlign: 'left', marginTop: 'var(--space-2)' }}>
                 {samplePrompts.map((p, idx) => (
                   <button
                     key={idx}

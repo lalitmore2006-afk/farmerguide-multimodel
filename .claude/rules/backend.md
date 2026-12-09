@@ -40,7 +40,7 @@ Authenticated routes scope every query to the current user, for example `Farm.ow
   1. Gets the caller's session or creates one, reads the last 10 earlier messages as history, builds the farm and scan context, then saves the user message (plus the session title on the first message) and commits. Only plain values cross this commit, because it expires every ORM object, `current_user` included.
   2. Calls `orchestrator.process_query` with those values. If it raises, the request fails with a bare 500, but the user message stays saved.
   3. Saves the assistant message in a second transaction and adds `thought_process`, `suggested_actions` and `latency_ms` to the response. Those three fields are not stored.
-- Chat farm context: the user's first farm, recorded agronomic values only (`soil_type`, `area_acres`, `n`, `p`, `k`, `soil_ph`, `organic_carbon`, plus `primary_crop` from the farm's most recent active `FarmCrop`). Null values are left out, nothing is defaulted, and the farm name is never sent.
+- Chat farm context: the farm in the request's optional `farm_id` (owner-checked before anything is saved, 404 otherwise; its own location only, never another farm's), else the user's first farm, recorded agronomic values only (`soil_type`, `area_acres`, `n`, `p`, `k`, `soil_ph`, `organic_carbon`, plus `primary_crop` from the farm's most recent active `FarmCrop`). Null values are left out, nothing is defaulted, and the farm name is never sent.
 - Chat scan link: `image_url` must be exactly the `/uploads/<uuid><ext>` URL that `/disease/detect` returned. It is matched by equality against `DiseaseScan.image_path`, scoped to the caller.
 
 ## Conventions

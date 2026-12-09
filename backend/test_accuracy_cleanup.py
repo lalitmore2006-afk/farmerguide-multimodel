@@ -80,3 +80,29 @@ def test_chat_crop_answer_without_model_is_not_presented_as_scored(monkeypatch):
     text = out["response_text"]
     assert "not loaded" in text and "KVK" in text
     assert "Suitability Match" not in text and "%" not in text
+
+
+@pytest.mark.parametrize("query", ["rot", "blight", "leaf", "ab", "fruit borer"])
+def test_vague_or_fragment_problem_names_never_pick_a_product(query):
+    rec = treatment_advisor.recommend_treatment("Tomato", query)
+    assert rec["match_found"] is False and rec["organic_match_found"] is False
+
+
+@pytest.mark.parametrize("query, expected", [
+    ("early blight of tomato", 2),
+    ("Mites", 2),
+    ("whitefly", 2),
+    ("early blight", 1),
+    ("blight", 0),
+    ("ab", 0),
+])
+def test_disease_match_strength(query, expected):
+    from app.ml.treatment_advisor.engine import disease_match_strength
+    target = {"early blight": "Early Blight Prophylaxis", "whitefly": "Whiteflies (TYLCV vector)",
+              "Mites": "Mites"}.get(query, "Early Blight")
+    assert disease_match_strength(query, target) == expected
+
+
+def test_named_problems_still_match():
+    for query in ("Early Blight", "aphids", "spider mites", "Powdery Mildew", "late blight"):
+        assert treatment_advisor.recommend_treatment("Tomato", query)["match_found"] is True, query

@@ -275,7 +275,8 @@ export const TreatmentAdvisor = () => {
             {prescription.match_found === false && (
               <div className="card" role="status" style={{ border: '1px solid var(--accent-500)', fontSize: 'var(--text-sm)', lineHeight: 1.6 }}>
                 <strong>No approved chemical in AgriMind's reference matches “{prescription.disease}”.</strong>{' '}
-                No chemical or dose is given. Do not guess one. If a spray is needed, ask your local
+                No chemical or dose is given. Type the full disease or pest name (for example “Early Blight”,
+                “Powdery Mildew” or “Whiteflies”). Do not guess a chemical. If a spray is needed, ask your local
                 Krishi Vigyan Kendra (KVK) or agriculture officer.
               </div>
             )}

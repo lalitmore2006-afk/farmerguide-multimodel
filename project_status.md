@@ -534,3 +534,34 @@ Six regression tests were added.
 **Known limitation (pre-existing):** treatment *disease* matching is still by substring (`engine.py` `disease_match`), so a short term like "rot" matches broadly. The chat tool's singular/plural fallback depends on it, so it needs its own careful change.
 
 **Still open:** live data check (user's key); Phase 4 documents; `pip-audit` and deleting `FeaturePlaceholder.jsx` and the merged branches (need approval); chat ignores the farm selected in the UI; mobile chat layout.
+
+### 2026-12-09 — Phase 7: chat uses the selected farm, safer disease matching, mobile chat (branch `phase7-chat-farm-matching`, stacked on Phase 6)
+**Changed**
+- **Chat farm (additive contract change):**
+  - `ChatMessageCreate.farm_id` is optional (at most 36 characters), and `ChatPage` sends the selected `activeFarm`.
+  - `routers/chat.py` checks ownership before anything is saved (404 "Farm not found", and no session is created). It then uses that farm's recorded values and **its own** location only.
+  - Without `farm_id`, the behaviour is unchanged.
+  - Before this, the chat header showed the selected farm while the backend always used the first farm.
+- **Treatment disease matching** (`disease_match_strength`):
+  - A disease or pest matches only when its whole name appears as words in the query, singular or plural alike ("early blight of tomato" matches "Early Blight"). A query of two or more words that is part of a longer name is a weaker match.
+  - Before, substrings matched, so "rot", "blight", "leaf" and even "ab" prescribed Mancozeb.
+  - The Treatment Advisor's no-match notice now asks for the full name.
+- **Mobile chat** (≤768 px): the conversation list stacks above the messages (full width, at most 30 vh) instead of taking 280 px of the screen; the sample prompts use one column.
+
+**Review**
+- **security-reviewer: no issues.**
+  - The ownership filter is applied first, and unknown and foreign farms get the same 404, as in `disease.py`, `farm.py` and `weather.py`.
+  - The 404 comes before any write.
+  - Coordinates stay on the server.
+- **code-reviewer: approved with fixes.** Fixed the major finding: the selected farm was never cleared on logout or re-checked against the farm list, so a second user in the same tab (or a farm deleted elsewhere) would get a 404 on every chat message. `fetchFarms` now keeps the selection only if it is still in the list, and `logout` resets the farm store. (A 401 already reloads the page.)
+- **Accepted trade-off:** a one-word query no longer matches a longer name ("mildew" matches neither Powdery nor Downy Mildew, and "gall" doesn't match Mite Gall), because those need different products.
+- **Known minor:** `_singular` turns "leaves" into "leave"; no current target is affected.
+
+**Verification**
+- `pytest test_chat_farm_context.py test_accuracy_cleanup.py test_live_data.py test_security.py test_api_hardening.py test_chat_agent.py test_llm_providers.py test_llm_orchestrator.py test_system_accuracy.py test_step5.py` (keys blank): **390 passed** in 3 of 4 runs.
+  - One earlier run had 1 failure that was not captured.
+  - The only wall-clock assertion in the suite is the pre-existing `elapsed < 2.0 s` in `test_llm_orchestrator.py:184`, which is the likely cause under load; not confirmed.
+- `test_step0`–`4`: exit 0.
+- ruff, ESLint and `npm run build`: clean.
+- `agrimind.db` hash unchanged.
+- **Not verified:** the mobile layout has not been checked in a real phone-width browser.

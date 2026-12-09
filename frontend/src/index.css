@@ -754,4 +754,22 @@ input, textarea, select {
   .container {
     padding: 0 var(--space-4);
   }
+
+  /* Chat: the conversation list stacks above the messages instead of taking most of the width.
+     !important because ChatPage sets these as inline styles. */
+  .chat-container {
+    flex-direction: column;
+  }
+
+  .chat-sessions {
+    width: 100% !important;
+    max-height: 30vh;
+    border-right: none !important;
+    border-bottom: 1px solid var(--border-primary);
+    padding: var(--space-3) !important;
+  }
+
+  .chat-samples {
+    grid-template-columns: 1fr !important;
+  }
 }

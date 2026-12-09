@@ -13,9 +13,12 @@ export const useFarmStore = create((set, get) => ({
     try {
       const response = await api.get('/farms/');
       const farms = response.data;
+      // Keep the selection only if it is still one of this user's farms (a farm deleted elsewhere,
+      // or another user's farm after a logout in the same tab, would make every chat message a 404).
+      const selectedId = get().activeFarm?.id;
       set({
         farms,
-        activeFarm: farms.length > 0 ? (get().activeFarm || farms[0]) : null,
+        activeFarm: farms.find((f) => f.id === selectedId) || farms[0] || null,
         loading: false,
       });
       return farms;
@@ -61,5 +64,10 @@ export const useFarmStore = create((set, get) => ({
 
   setActiveFarm: (farm) => {
     set({ activeFarm: farm });
+  },
+
+  // Called on logout so the next user in this tab never inherits the previous user's farms.
+  reset: () => {
+    set({ farms: [], activeFarm: null, loading: false, error: null });
   },
 }));

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import api from '../services/api';
 import { getErrorMessage } from '../services/errors';
+import { useFarmStore } from './useFarmStore';
 
 const getStoredUser = () => {
   try {
@@ -66,6 +67,7 @@ export const useAuthStore = create((set) => ({
   logout: () => {
     localStorage.removeItem('agrimind_token');
     localStorage.removeItem('agrimind_user');
+    useFarmStore.getState().reset();
     set({ user: null, token: null, isAuthenticated: false });
   },
 

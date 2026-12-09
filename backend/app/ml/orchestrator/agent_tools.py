@@ -800,8 +800,8 @@ def _tool_check_pesticide_safety(a: Dict[str, Any], context: Dict[str, Any]) -> 
 
 def _problem_variants(problem: str) -> List[str]:
     """The disease / pest name as given, then with its last word switched between singular and plural.
-    The engine matches names by substring, so 'aphid' and 'aphids' already meet, but 'whitefly' and
-    'Whiteflies' (or 'fruit flies' and 'fruit fly') do not."""
+    The engine now matches whole names and normalises plurals itself (disease_match_strength), so these
+    variants are mostly redundant; they are kept as a harmless second try."""
     base = " ".join(str(problem or "").lower().split())
     if not base:
         return []

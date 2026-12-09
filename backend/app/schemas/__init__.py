@@ -267,6 +267,8 @@ class ChatMessageCreate(BaseModel):
     # exact URL /disease/detect returned is accepted (500 = the chat_messages.image_url column).
     image_url: Optional[str] = Field(None, max_length=500, pattern=UPLOADED_IMAGE_URL_PATTERN)
     session_id: Optional[str] = Field(None, max_length=36)  # a 36-char UUID; None = create new session
+    # The farm selected in the UI (must belong to the caller); None = the user's first farm.
+    farm_id: Optional[str] = Field(None, max_length=36)
 
 
 class ChatMessageResponse(BaseModel):

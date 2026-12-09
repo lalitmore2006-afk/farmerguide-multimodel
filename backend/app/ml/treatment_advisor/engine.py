@@ -31,6 +31,37 @@ def crop_on_label(crop: str, target_crops: list) -> bool:
     return False
 
 
+def _singular(word: str) -> str:
+    if len(word) > 3 and word.endswith("ies"):
+        return word[:-3] + "y"
+    if len(word) > 3 and word.endswith("s") and not word.endswith("ss"):
+        return word[:-1]
+    return word
+
+
+def _tokens(text: str) -> tuple:
+    return tuple(_singular(w) for w in re.findall(r"[a-z0-9]+", str(text or "").lower()))
+
+
+def _contains(hay: tuple, needle: tuple) -> bool:
+    n = len(needle)
+    return n > 0 and any(hay[i:i + n] == needle for i in range(len(hay) - n + 1))
+
+
+def disease_match_strength(query: str, target: str) -> int:
+    """2 if the target's whole name (or its name without a bracketed note) appears as whole words in the
+    query, singular/plural alike: 'early blight of tomato' -> 'Early Blight'. 1 if a query of two or more
+    words is part of a longer name: 'early blight' -> 'Early Blight Prophylaxis'. Otherwise 0, so a vague
+    'blight' or a fragment like 'ab' never picks a product."""
+    q = _tokens(query)
+    names = {_tokens(target), _tokens(re.sub(r"\(.*?\)", " ", str(target)))} - {()}
+    if any(_contains(q, n) for n in names):
+        return 2
+    if len(q) >= 2 and any(_contains(n, q) for n in names):
+        return 1
+    return 0
+
+
 class TreatmentAdvisor:
     """Hybrid rule-based agronomic treatment engine with safety guardrails."""
 
@@ -107,24 +138,23 @@ class TreatmentAdvisor:
         for p in self.pesticides:
             # Check crop match
             crop_match = crop_on_label(crop_clean, p["target_crops"])
-            # Check disease match
-            disease_match = any(
-                disease_clean in d.lower() or d.lower() in disease_clean
-                for d in p["target_diseases"]
-            )
-            if disease_match:
-                score = 2 if crop_match else 1
-                matched_pesticides.append((score, p))
+            # Check disease match (whole names, see disease_match_strength)
+            strength = max((disease_match_strength(disease_clean, d) for d in p["target_diseases"]), default=0)
+            if strength:
+                matched_pesticides.append(((int(crop_match), strength), p))
 
-        # Sort by score descending (crop-specific match first)
+        # Crop on the label first, then the closer disease match (stable for ties)
         matched_pesticides.sort(key=lambda x: x[0], reverse=True)
         primary_chemical = matched_pesticides[0][1] if matched_pesticides else self.pesticides[0]
 
         # 2. Match Organic Alternative
-        matched_organic = []
+        scored_organic = []
         for org in self.organic:
-            if any(disease_clean in d.lower() or d.lower() in disease_clean for d in org["target_diseases"]):
-                matched_organic.append(org)
+            strength = max((disease_match_strength(disease_clean, d) for d in org["target_diseases"]), default=0)
+            if strength:
+                scored_organic.append((strength, org))
+        scored_organic.sort(key=lambda x: x[0], reverse=True)
+        matched_organic = [org for _, org in scored_organic]
 
         primary_organic = matched_organic[0] if matched_organic else self.organic[0]
 
