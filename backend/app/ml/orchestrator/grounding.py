@@ -344,6 +344,7 @@ TOOL_PLAIN_NAMES: Dict[str, str] = {
     "lookup_crop_disease": "crop disease lookup",
     "get_growth_guide": "crop growth guide",
     "estimate_crop_economics": "crop profit estimate",
+    "search_knowledge_base": "document library search",
 }
 _TOOL_NAME = re.compile(
     r"(?:\b(the)\s+)?[`'\"*]*\b(" + "|".join(re.escape(n) for n in TOOL_PLAIN_NAMES) + r")\b(?:\(\))?[`'\"*]*"

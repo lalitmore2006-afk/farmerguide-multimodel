@@ -74,6 +74,10 @@ os.environ["OPENAI_API_KEY"] = ""
 # reaching a real service.
 os.environ["DATA_GOV_IN_API_KEY"] = ""
 os.environ["OPEN_METEO_BASE_URL"] = "https://open-meteo.invalid/v1/forecast"
+# Document library: an empty throwaway folder, so tests never depend on (or see) the user's real index.
+# Tests that need a library build their own in tmp_path with a fake embedder.
+os.environ["KNOWLEDGE_DOCS_DIR"] = str(RUNTIME_DIR / "knowledge")
+os.environ["KNOWLEDGE_INDEX_DIR"] = str(RUNTIME_DIR / "knowledge_index")
 # The whole suite signs in from one TestClient address, so the production limits would trip. The
 # limiter itself is tested with low limits in test_security.py.
 for _limit in ("RATE_LIMIT_LOGIN", "RATE_LIMIT_LOGIN_IP", "RATE_LIMIT_REGISTER", "RATE_LIMIT_CHAT", "RATE_LIMIT_DISEASE",
@@ -112,6 +116,8 @@ def verify_isolation() -> None:
         raise RuntimeError("An LLM API key is set inside the test process; refusing to run.")
     if config.DATA_GOV_IN_API_KEY or not config.OPEN_METEO_BASE_URL.startswith("https://open-meteo.invalid"):
         raise RuntimeError("Live weather/mandi services are reachable from the test process; refusing to run.")
+    if Path(config.KNOWLEDGE_INDEX_DIR).resolve() == (BACKEND_DIR / "data" / "knowledge_index").resolve():
+        raise RuntimeError("Tests are bound to the real knowledge index; refusing to run.")
 
 
 def auth_headers(client) -> dict:

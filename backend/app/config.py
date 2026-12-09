@@ -120,6 +120,18 @@ LIVE_DATA_TIMEOUT_SECONDS = min(max(float(os.getenv("LIVE_DATA_TIMEOUT_SECONDS",
 # agent; see USER_AGENT in app/integrations/__init__.py.)
 MANDI_TIMEOUT_SECONDS = min(max(float(os.getenv("MANDI_TIMEOUT_SECONDS", "30")), 1.0), 60.0)
 
+# ─── Document Library (RAG) ──────────────────────────────────────────────────
+# Documents and their provenance (sources.json) live in KNOWLEDGE_DOCS_DIR; ml_training/build_knowledge_index.py
+# writes the index to KNOWLEDGE_INDEX_DIR. The embedding model must be an E5-family model (it uses the
+# "query: "/"passage: " prefixes); an index built with a different model is refused, never mixed.
+KNOWLEDGE_DOCS_DIR = Path(os.getenv("KNOWLEDGE_DOCS_DIR") or (DATA_DIR / "knowledge")).resolve()
+KNOWLEDGE_INDEX_DIR = Path(os.getenv("KNOWLEDGE_INDEX_DIR") or (DATA_DIR / "knowledge_index")).resolve()
+RAG_EMBEDDING_MODEL = (os.getenv("RAG_EMBEDDING_MODEL") or "intfloat/multilingual-e5-small").strip()
+RAG_TOP_K = min(max(int(os.getenv("RAG_TOP_K") or "5"), 1), 10)
+# Passages whose cosine similarity to the question is below this are never returned (E5 cosines are
+# compressed: unrelated text still scores about 0.70-0.78). Tune it with ml_training/eval_knowledge_base.py.
+RAG_MIN_SCORE = min(max(float(os.getenv("RAG_MIN_SCORE") or "0.80"), 0.0), 1.0)
+
 # ─── Upload Limits ────────────────────────────────────────────────────────────
 MAX_UPLOAD_SIZE_MB = 10
 ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}

@@ -66,3 +66,15 @@ backend/app/ml/disease_detection/weights/
 # Local SQLite database (user data) — never commit
 backend/agrimind.db
 backend/*.db-journal
+
+# ==============================
+# Document library (RAG): documents may be large or copyrighted; the index and the embedding model
+# are rebuilt/downloaded by backend/ml_training/build_knowledge_index.py
+# ==============================
+
+backend/data/knowledge/*
+!backend/data/knowledge/sources.json
+!backend/data/knowledge/sources.example.json
+!backend/data/knowledge/README.md
+backend/data/knowledge_index/
+backend/app/ml/knowledge_base/weights/

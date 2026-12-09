@@ -8,6 +8,7 @@ React SPA (Vite :5173) ──/api/v1 + JWT Bearer──► FastAPI (:8000) route
    │  dev proxy: /api → :8000                          │
    │                                                  ├─► app/ml/* singletons (ViT detector, crop ensemble, rule engines)
    │                                                  └─► /chat ─► orchestrator ─► specialist engines ─► guardrails ─► LLM (optional)
+   │                                                                     └─► document library (data/knowledge_index/, optional RAG)
    └── <AuthImage> ── GET /api/v1/disease/images/<uuid>.<ext> (owner only) ◄── backend/uploads/
 ```
 
@@ -18,6 +19,7 @@ React SPA (Vite :5173) ──/api/v1 + JWT Bearer──► FastAPI (:8000) route
 | Data | `app/models/__init__.py`, `app/schemas/__init__.py`, `app/database.py` | ORM tables, Pydantic I/O contracts, sessions, `init_db()` |
 | Live data | `backend/app/integrations/*.py` | Clients for free external APIs (Open-Meteo weather, data.gov.in mandi prices): validation, TTL cache, status dicts, never raise, never invent values. **No DB access.** |
 | Intelligence | `backend/app/ml/**` | Inference, rule engines, intent analysis, orchestration, LLM calls. **No DB access.** Routers pass context in as dicts. |
+| Knowledge | `backend/app/ml/knowledge_base/` + `data/knowledge/` | Document library (RAG): index built offline by `ml_training/build_knowledge_index.py`, read-only search at runtime, citations from `sources.json` provenance. **No DB access.** |
 | Config | `app/config.py` | Every setting comes from environment variables, with defaults |
 | UI | `frontend/src/**` | Pages per feature, Zustand stores, the single Axios client |
 
@@ -40,6 +42,7 @@ React SPA (Vite :5173) ──/api/v1 + JWT Bearer──► FastAPI (:8000) route
 - **Env loading.** Nothing calls `load_dotenv`; the env file has to be supplied by uvicorn's `--env-file` or by VS Code.
 - **Dev-only wiring.** CORS allows only localhost; the frontend relies on the Vite proxy, and no production base URL exists.
 - **Live data is optional.** Weather and mandi failures come back as a status (`unavailable`, `rate_limited`, `not_configured`, `no_data`, `invalid_input`); pages, tools and handlers show that honestly and never fall back to made-up numbers. Caches and limits are per process.
+- **The document library is optional.** With no index (or a model mismatch, or missing weights) the search tool is not offered and the general handler shows its usual menu. Agent answers that cite library passages end with a Sources list appended by AgriMind, inside `response_text`; contract 1 is unchanged.
 - **The LLM is optional.** Every chat path must still work, returning the specialist output, when no keys are configured or the provider fails.
 
 ## Change checklists

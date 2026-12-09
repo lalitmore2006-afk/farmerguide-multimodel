@@ -36,6 +36,9 @@ transformers>=4.45.0
 safetensors>=0.4.5
 tqdm>=4.66.0
 
+# Document library (RAG): PDF text extraction (pure Python, BSD); embeddings use transformers/torch above
+pypdf>=7.3.1
+
 # HTTP Client & Utilities (LLM Provider, Weather API)
 httpx>=0.28.0
 python-dotenv>=1.2.2

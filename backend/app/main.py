@@ -18,6 +18,7 @@ from app.config import (
 )
 from app.database import init_db
 from app.integrations import mandi
+from app.ml.knowledge_base import startup_status_line as knowledge_status_line
 from app.ml.llm_provider import llm_service
 from app.routers import (
     auth_router, farm_router, chat_router,
@@ -54,6 +55,7 @@ async def lifespan(app: FastAPI):
         print("💹 Live mandi prices: Agmarknet via data.gov.in (configured)")
     else:
         print("ℹ️ Live mandi prices: not configured (set DATA_GOV_IN_API_KEY, a free key from data.gov.in)")
+    print(knowledge_status_line())
     if SECRET_KEY_IS_EPHEMERAL:
         print(f"⚠️ SECRET_KEY is missing, a known default or shorter than {MIN_SECRET_KEY_LENGTH} characters: "
               "using a random key for this run, so everyone must sign in again after each restart. "
