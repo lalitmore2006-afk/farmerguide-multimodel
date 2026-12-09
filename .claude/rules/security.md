@@ -40,7 +40,7 @@ paths:
 - The data.gov.in key travels only as a query parameter to `api.data.gov.in` and is never logged; base URLs must be `https://`.
 - `/weather` and `/market/prices` are authenticated, rate limited per user (`RATE_LIMIT_LIVE_DATA`), and the weather route is scoped to the caller's farms. In chat, the agent may make at most `MAX_MANDI_LOOKUPS_PER_ANSWER` (2) price lookups per answer, so it cannot drain the shared key's quota.
 - Upstream text (market, district, variety…) is reduced to `[A-Za-z0-9 .,&()/'-]`, 60 characters, before it reaches the LLM or a Markdown table (prompt/Markdown injection). Invalid-input messages never echo the input.
-- `app/integrations/__init__.py` silences httpx INFO logging (it would print the URL with the key), caps response bodies at 2 MB (`bounded_get`), and the timeouts are clamped: `LIVE_DATA_TIMEOUT_SECONDS` (Open-Meteo) to 1–30 s, `MANDI_TIMEOUT_SECONDS` (data.gov.in, default 30 s because it is slow) to 1–60 s.
+- `app/integrations/__init__.py` silences httpx INFO logging (it would print the URL with the key), caps response bodies at 2 MB (`bounded_get`), sends an explicit `USER_AGENT` (no personal data; data.gov.in's firewall stalls httpx's default agent), and the timeouts are clamped: `LIVE_DATA_TIMEOUT_SECONDS` (Open-Meteo) to 1–30 s, `MANDI_TIMEOUT_SECONDS` (data.gov.in, default 30 s because it is slow) to 1–60 s.
 
 ## Rules
 - A 500 response never contains exception text. Call `logger.exception(...)` and return a generic `detail` (fixed in Phase 2 in the crop, treatment, growth-guide and disease routers).

@@ -575,3 +575,9 @@ Six regression tests were added.
   - 2 regression tests in `test_live_data.py`.
 - **Verification:** `pytest test_live_data.py test_chat_agent.py`: 184 passed. ruff, ESLint and build: clean.
 - **Not verified:** a successful live price lookup (needs the user to retry). A first search can take up to 2 × 30 s (the field-list call, then the prices call). The field list is then cached for 24 h.
+- **Root cause found (same day):** the 30 s limit also timed out. A keyless test showed the real cause: data.gov.in's firewall holds requests whose user agent is httpx's default `python-httpx/x.y` until they time out. Measured with the same URL:
+  - `curl` with the `python-httpx` agent: no answer in 20 s;
+  - `curl` with its default agent: HTTP 400 in 0.46 s;
+  - httpx with any other agent: 0.9 s.
+
+  `bounded_get` now sends an explicit, honest `USER_AGENT = "AgriMind/1.0 (farm advisory app)"` (no personal data); keyless test: 0.9 s. The separate 30 s mandi timeout and the clearer message stay as reasonable hardening. Regression test added. `pytest test_live_data.py test_chat_agent.py`: 185 passed.

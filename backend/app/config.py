@@ -115,8 +115,9 @@ MANDI_RESOURCE_ID = (os.getenv("MANDI_RESOURCE_ID") or "9ef84268-d588-465a-a308-
 MANDI_CACHE_SECONDS = int(os.getenv("MANDI_CACHE_SECONDS", "1800"))
 
 LIVE_DATA_TIMEOUT_SECONDS = min(max(float(os.getenv("LIVE_DATA_TIMEOUT_SECONDS", "10")), 1.0), 30.0)
-# data.gov.in is often much slower than Open-Meteo (observed: >10 s for a filtered price query),
-# so it has its own, longer limit.
+# data.gov.in has its own, more generous limit: large filtered queries on a government service can be
+# slow. (The first timeouts seen on 2026-12-09 were really its firewall holding httpx's default user
+# agent; see USER_AGENT in app/integrations/__init__.py.)
 MANDI_TIMEOUT_SECONDS = min(max(float(os.getenv("MANDI_TIMEOUT_SECONDS", "30")), 1.0), 60.0)
 
 # ─── Upload Limits ────────────────────────────────────────────────────────────

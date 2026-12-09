@@ -431,3 +431,15 @@ def test_mandi_uses_its_own_longer_timeout():
         mandi._http_get("https://api.data.gov.in/resource/x", {})
     assert seen["t"] == config.MANDI_TIMEOUT_SECONDS
     assert 1.0 <= config.MANDI_TIMEOUT_SECONDS <= 60.0 and config.MANDI_TIMEOUT_SECONDS > config.LIVE_DATA_TIMEOUT_SECONDS
+
+
+def test_live_data_requests_send_an_explicit_user_agent():
+    from app.integrations import USER_AGENT, bounded_get
+    seen = {}
+
+    def handler(request):
+        seen["ua"] = request.headers.get("user-agent")
+        return httpx.Response(200, json={})
+
+    bounded_get("https://example.invalid/x", {}, 5, transport=httpx.MockTransport(handler))
+    assert seen["ua"] == USER_AGENT and "python-httpx" not in seen["ua"]
