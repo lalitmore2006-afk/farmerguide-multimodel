@@ -23,7 +23,6 @@ paths:
   | `/weather` | `WeatherPage` (forecast for the selected farm; on 409 it lets the farmer save the farm location from the browser's geolocation or typed coordinates via `PATCH /farms/{id}`) |
   | `/market` | `MarketPrices` (`/market/status` and `/market/prices`; shows not-configured, no-data and error states with links to Agmarknet/eNAM) |
 
-  `pages/FeaturePlaceholder.jsx` is no longer routed.
 - New navigable pages need a route in `App.jsx` and an entry in `Sidebar.jsx`.
 
 ## Data & state

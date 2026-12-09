@@ -600,3 +600,21 @@ Six regression tests were added.
 - Live result: onion, Maharashtra, ₹500–3,900 (median ₹2,500), 1 report left out.
 
 **Verification:** full suite (keys blank) **396 passed**. ruff, ESLint and build: clean. `agrimind.db` hash unchanged.
+
+### 2026-12-10 — Cleanup and dependency security audit (merged to `main`)
+- **Repository state:**
+  - The GitHub repository is now **private** (done by the user).
+  - The user merged Phases 6 and 7 to `main` (`4b166aa`) and told me to go ahead with routine decisions without asking.
+  - Deleted the unused `pages/FeaturePlaceholder.jsx`, and the merged local branches (`master` and `phase1`, `phase2`, `phase3`, `phase6`, `phase7`; `git branch -d`, so only fully merged branches).
+- **`pip-audit` 2.10.1** (added to `requirements-dev.txt`) found known vulnerabilities in 7 installed packages, including several that handle untrusted input: PyJWT (tokens), Pillow (uploaded images), python-multipart (upload parsing) and Starlette.
+  - Upgraded to FastAPI 0.166, Starlette 1.10, PyJWT 2.15.1, Pillow 13.0, python-multipart 0.0.34, python-dotenv, dnspython and filelock; `pip check` is clean.
+  - `requirements.txt` now has these as minimum versions (security floors).
+  - The package list before the upgrade was saved in the session scratchpad for rollback.
+  - `pip-audit`: **No known vulnerabilities found**. `npm audit`: **0 vulnerabilities**.
+- **The upgrade silently broke a security test, and it is fixed.** New FastAPI keeps included routers nested in `app.routes`, so `test_every_non_public_route_requires_a_token` collected **zero** routes and was skipped (the suite still said "passed").
+  - It now enumerates routes from the public OpenAPI schema.
+  - A new guard test fails if fewer than 30 routes are found, if key routes are missing, or if any route sets `include_in_schema=False`.
+  - All routes still return 401 without a token.
+- Renamed the deprecated status constants (422 → `HTTP_422_UNPROCESSABLE_CONTENT`, 413 → `HTTP_413_CONTENT_TOO_LARGE`; same codes).
+- **Verification:** full suite **397 passed, 0 skipped, 0 warnings**. `test_step0`–`4`: exit 0. ruff, ESLint and build: clean. `agrimind.db` hash unchanged.
+- **User action:** restart the backend so the running server uses the upgraded packages.

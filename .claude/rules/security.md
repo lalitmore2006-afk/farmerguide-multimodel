@@ -33,7 +33,7 @@ paths:
 - The JWT lives in `localStorage` (XSS-readable), and there is no refresh-token or revocation mechanism. Changing this needs the user's approval (see Rules).
 - Registration answers 409 for an email that already exists, which allows account enumeration. That is a common trade-off for usability.
 - A request refused by the per-email login limit still counts against the per-IP limit (slightly faster lockout; accepted).
-- Python dependencies have not been audited (`pip-audit` is not installed).
+- Dependencies are audited with `pip-audit` (in `requirements-dev.txt`; run `pip-audit` from `backend/` with the venv active) and `npm audit`. Both were clean on 2026-12-10, after upgrading FastAPI 0.166 / Starlette 1.10, PyJWT 2.15, Pillow 13, python-multipart 0.0.34, python-dotenv, dnspython and filelock. `requirements.txt` sets those versions as security floors. Re-run both audits before each release.
 
 ## Live data (Phase 5)
 - Farm coordinates go only to Open-Meteo, rounded to 2 decimals (~1 km), and are never put into the LLM context (only district and state are).

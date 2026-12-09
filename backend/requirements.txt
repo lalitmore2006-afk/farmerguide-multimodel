@@ -1,7 +1,7 @@
 # ─── AgriMind AI Backend Dependencies ─────────────────────────────────────────
 
 # Web Framework & Server
-fastapi>=0.115.0
+fastapi>=0.166.0
 uvicorn[standard]>=0.34.0
 
 # Database & ORM
@@ -9,14 +9,18 @@ sqlalchemy>=2.0.30
 
 # Authentication & Security
 bcrypt>=4.2.0
-PyJWT>=2.10.0
+PyJWT>=2.15.0
 
 # Validation & Data Models
 pydantic[email]>=2.10.0
 
 # File Handling & Imaging
-python-multipart>=0.0.20
-Pillow>=11.0.0
+python-multipart>=0.0.31
+# Security floors (pip-audit, 2026-12-10): Starlette (via FastAPI) and transitive packages with known fixes.
+starlette>=1.3.1
+dnspython>=2.9.2
+filelock>=4.3.0
+Pillow>=13.0.0
 
 # Machine Learning & Scientific Computing
 numpy>=2.0.0
@@ -34,7 +38,7 @@ tqdm>=4.66.0
 
 # HTTP Client & Utilities (LLM Provider, Weather API)
 httpx>=0.28.0
-python-dotenv>=1.0.0
+python-dotenv>=1.2.2
 
 # Testing & Quality Assurance
 pytest>=8.0.0

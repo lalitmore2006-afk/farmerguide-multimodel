@@ -19,7 +19,6 @@ import jwt
 import pytest
 import testing_env
 from fastapi import HTTPException
-from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from PIL import Image
 
@@ -64,10 +63,26 @@ def _leaf_jpeg() -> bytes:
 # ─── Authentication on every route ───
 
 def _api_routes():
-    for route in app.routes:
-        if isinstance(route, APIRoute) and route.path not in PUBLIC_PATHS:
-            for method in route.methods - {"HEAD", "OPTIONS"}:
-                yield method, route.path
+    """Every (method, path) in the app's OpenAPI schema (public API, the list /docs shows). Newer FastAPI
+    keeps included routers nested in app.routes, so walking app.routes found only '/' and '/health' and
+    this test silently ran on nothing. No route sets include_in_schema=False (checked by the guard below)."""
+    for path, ops in app.openapi()["paths"].items():
+        if path not in PUBLIC_PATHS:
+            for method in ops:
+                if method.upper() not in {"HEAD", "OPTIONS"}:
+                    yield method.upper(), path
+
+
+def test_route_walk_covers_the_whole_api():
+    """Guard: the parametrised auth test below must never again collect an empty or partial route list."""
+    import re as _re
+    routes = set(_api_routes())
+    assert len(routes) >= 30, routes
+    for must in [("POST", "/api/v1/chat/message"), ("POST", "/api/v1/disease/detect"), ("GET", "/api/v1/farms/"),
+                 ("GET", "/api/v1/market/prices"), ("GET", "/api/v1/weather/forecast")]:
+        assert must in routes, must
+    hidden = [f for f in Path("app").rglob("*.py") if _re.search(r"include_in_schema\s*=\s*False", f.read_text("utf-8"))]
+    assert not hidden, f"routes hidden from OpenAPI are not covered by the auth test: {hidden}"
 
 
 @pytest.mark.parametrize(("method", "path"), sorted(_api_routes()))

@@ -20,7 +20,7 @@ _STATUS_CODES = {
     "not_configured": status.HTTP_503_SERVICE_UNAVAILABLE,
     "unavailable": status.HTTP_503_SERVICE_UNAVAILABLE,
     "rate_limited": status.HTTP_503_SERVICE_UNAVAILABLE,
-    "invalid_input": status.HTTP_422_UNPROCESSABLE_ENTITY,
+    "invalid_input": status.HTTP_422_UNPROCESSABLE_CONTENT,
 }
 
 
