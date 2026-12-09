@@ -565,3 +565,13 @@ Six regression tests were added.
 - ruff, ESLint and `npm run build`: clean.
 - `agrimind.db` hash unchanged.
 - **Not verified:** the mobile layout has not been checked in a real phone-width browser.
+
+### 2026-12-09 — Fix: data.gov.in timeout (first real use of the user's key)
+- **Observed:** the user's first live price search failed with `data.gov.in request failed: ReadTimeout` (from the backend log). The key loaded correctly, and api.data.gov.in answered a keyless request in under 1 s. So the filtered query took longer than the shared 10 s live-data timeout.
+- **Fix:**
+  - data.gov.in now has its own `MANDI_TIMEOUT_SECONDS` (default 30, clamped to 1–60 s); Open-Meteo keeps `LIVE_DATA_TIMEOUT_SECONDS` (10 s).
+  - A timeout now says the service is "responding too slowly" instead of "could not be reached".
+  - The Market Prices page shows a "can take up to 30 seconds" hint while it waits.
+  - 2 regression tests in `test_live_data.py`.
+- **Verification:** `pytest test_live_data.py test_chat_agent.py`: 184 passed. ruff, ESLint and build: clean.
+- **Not verified:** a successful live price lookup (needs the user to retry). A first search can take up to 2 × 30 s (the field-list call, then the prices call). The field list is then cached for 24 h.

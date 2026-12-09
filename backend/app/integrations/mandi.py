@@ -18,7 +18,7 @@ from typing import Any, Dict, Optional
 import httpx
 
 from app.config import (
-    DATA_GOV_IN_API_KEY, DATA_GOV_IN_BASE_URL, LIVE_DATA_TIMEOUT_SECONDS, MANDI_CACHE_SECONDS, MANDI_RESOURCE_ID,
+    DATA_GOV_IN_API_KEY, DATA_GOV_IN_BASE_URL, MANDI_CACHE_SECONDS, MANDI_RESOURCE_ID, MANDI_TIMEOUT_SECONDS,
 )
 from app.integrations import bounded_get
 from app.utils.ttl_cache import TTLCache
@@ -53,7 +53,7 @@ _schema_cache = TTLCache(24 * 3600, max_items=4)
 
 def _http_get(url: str, params: Dict[str, Any]) -> httpx.Response:
     """The single network call (tests patch this)."""
-    return bounded_get(url, params, LIVE_DATA_TIMEOUT_SECONDS)
+    return bounded_get(url, params, MANDI_TIMEOUT_SECONDS)
 
 
 # ─── Configuration ────────────────────────────────────────────────────────────
@@ -157,6 +157,10 @@ def _fetch(params: Dict[str, Any]) -> Any:
     query = {"api-key": DATA_GOV_IN_API_KEY, "format": "json", **params}
     try:
         resp = _http_get(url, params=query)
+    except httpx.TimeoutException:
+        logger.warning("data.gov.in did not answer within %s s (MANDI_TIMEOUT_SECONDS)", MANDI_TIMEOUT_SECONDS)
+        return _status("unavailable", "data.gov.in (the government price service) is responding too slowly right "
+                                      "now. Please try again in a few minutes.")
     except httpx.HTTPError as exc:
         logger.warning("data.gov.in request failed: %s", type(exc).__name__)
         return _status("unavailable", "The mandi price service could not be reached. Please try again later.")

@@ -106,6 +106,11 @@ export const MarketPrices = () => {
           <button type="submit" className="btn btn-primary" disabled={loading || configured === false || !form.commodity.trim()}>
             {loading ? <span className="spinner" /> : <><FiSearch /> Get prices</>}
           </button>
+          {loading && (
+            <span role="status" style={{ marginLeft: 'var(--space-3)', fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>
+              Asking data.gov.in. The government service can take up to 30 seconds…
+            </span>
+          )}
         </div>
       </form>
 

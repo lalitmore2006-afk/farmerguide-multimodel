@@ -413,3 +413,21 @@ def test_chat_uses_the_located_farm_like_the_weather_page(client):
         res = client.post("/api/v1/chat/message", json={"content": "Which crop for black soil?"}, headers=h)
     assert res.status_code == 200, res.text
     assert seen["farm_location"] == {"lat": 19.99, "lng": 73.79, "state": "Maharashtra"}
+
+
+# ─── data.gov.in is slow: its own timeout and an accurate message (2026-12-09, observed ReadTimeout at 10 s) ───
+
+def test_mandi_timeout_says_slow_not_unreachable(configured):
+    with patch(MANDI_GET, side_effect=httpx.ReadTimeout("slow")):
+        result = mandi.get_prices("Grapes", state="Maharashtra")
+    assert result["status"] == "unavailable"
+    assert "too slowly" in result["message"] and "could not be reached" not in result["message"]
+
+
+def test_mandi_uses_its_own_longer_timeout():
+    from app import config
+    seen = {}
+    with patch("app.integrations.mandi.bounded_get", side_effect=lambda url, params, timeout: seen.setdefault("t", timeout)):
+        mandi._http_get("https://api.data.gov.in/resource/x", {})
+    assert seen["t"] == config.MANDI_TIMEOUT_SECONDS
+    assert 1.0 <= config.MANDI_TIMEOUT_SECONDS <= 60.0 and config.MANDI_TIMEOUT_SECONDS > config.LIVE_DATA_TIMEOUT_SECONDS
