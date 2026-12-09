@@ -7,7 +7,7 @@ Validation script for:
    - Transparent step-by-step thinking engine (thought_process & latency)
 2. ViT Plant Disease Detector:
    - Real Vision Transformer inference (kimcomehome/plantvillage-vit-leaf-disease)
-   - 99.79% benchmark accuracy model
+   - PlantVillage ViT disease model
    - Real softmax probabilities, not random percentages
 """
 import sys
@@ -132,7 +132,7 @@ def test_chat_orchestrator(token):
 
 def test_disease_detection(token):
     headers = {"Authorization": f"Bearer {token}"}
-    print("\n--- Testing ViT Disease Detector (99.79% PlantVillage Vision Transformer) ---")
+    print("\n--- Testing ViT Disease Detector (PlantVillage Vision Transformer) ---")
     
     # 1. Test Authentic Real Crop Leaf
     leaf_path = UPLOADS_DIR / "sample_tomato_early_blight.jpg"

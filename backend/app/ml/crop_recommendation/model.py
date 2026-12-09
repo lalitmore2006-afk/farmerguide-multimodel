@@ -1,6 +1,7 @@
 """
 AgriMind AI — Ensemble Crop Recommendation Inference Engine
-Loads the 98.64% accurate Random Forest + XGBoost soft-voting ensemble model,
+Loads the Random Forest + XGBoost soft-voting ensemble (98.64 % on the held-out test split of its
+training dataset, 97.5 % 5-fold CV; not validated on real farm outcomes),
 computes class probability rankings, and enriches predictions with economic profitability.
 """
 
@@ -21,7 +22,7 @@ class CropRecommender:
         self.model = None
         self.label_encoder = None
         self.class_names = []
-        self.accuracy = 0.9864
+        self.accuracy = None  # measured test accuracy, read from the trained artifact only
         self.load_model()
 
     def load_model(self):
@@ -34,8 +35,10 @@ class CropRecommender:
                 self.model = artifacts["model"]
                 self.label_encoder = artifacts["label_encoder"]
                 self.class_names = artifacts["class_names"]
-                self.accuracy = artifacts.get("accuracy", 0.9864)
-                print(f"✅ Crop recommendation ensemble model loaded (Validated Accuracy: {self.accuracy * 100:.2f}%)")
+                self.accuracy = artifacts.get("accuracy")
+                print("✅ Crop recommendation ensemble model loaded"
+                      + (f" (test-split accuracy on its training dataset: {self.accuracy * 100:.2f}%)"
+                         if self.accuracy is not None else ""))
             except Exception as e:  # noqa: BLE001 — a bad model file must not stop the API; reported and model disabled
                 print(f"⚠️ Error loading crop recommendation model: {e}")
                 self.model = None
@@ -81,15 +84,15 @@ class CropRecommender:
                     **profit_data
                 })
         else:
-            # Fallback agronomic heuristic if model is not loaded
+            # Fallback rule of thumb if the model is not loaded. It has no probability, so none is shown.
             crop_key = "rice" if rainfall > 180 else "cotton" if nitrogen > 90 else "chickpea"
             profit_data = calculate_profitability(crop_key, area_acres=area_acres)
             recommendations.append({
                 "rank": 1,
                 "crop_key": crop_key,
-                "confidence": 0.982,
-                "confidence_percentage": "98.2%",
-                "suitability_score": 98.2,
+                "confidence": None,
+                "confidence_percentage": "not scored (model unavailable)",
+                "suitability_score": None,
                 **profit_data
             })
 
@@ -104,7 +107,8 @@ class CropRecommender:
 
         return {
             "model_name": "AgriMind Ensemble Recommender (RF + XGBoost)",
-            "model_accuracy": f"{self.accuracy * 100:.2f}%",
+            "model_accuracy": (f"{self.accuracy * 100:.2f}% on the training dataset's test split"
+                               if self.model is not None and self.accuracy is not None else None),
             "input_parameters": {
                 "nitrogen": nitrogen,
                 "phosphorus": phosphorus,

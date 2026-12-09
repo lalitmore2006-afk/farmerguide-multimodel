@@ -248,7 +248,7 @@ export const TreatmentAdvisor = () => {
         {prescription ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
             {/* Stage-Specific Safety Alerts */}
-            {prescription.safety_alerts && prescription.safety_alerts.length > 0 && (
+            {prescription.match_found !== false && prescription.safety_alerts && prescription.safety_alerts.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
                 {prescription.safety_alerts.map((alert, idx) => (
                   <div
@@ -271,7 +271,27 @@ export const TreatmentAdvisor = () => {
               </div>
             )}
 
+            {/* No matching product: never show the list's default chemical as if it were a prescription */}
+            {prescription.match_found === false && (
+              <div className="card" role="status" style={{ border: '1px solid var(--accent-500)', fontSize: 'var(--text-sm)', lineHeight: 1.6 }}>
+                <strong>No approved chemical in AgriMind's reference matches “{prescription.disease}”.</strong>{' '}
+                No chemical or dose is given. Do not guess one. If a spray is needed, ask your local
+                Krishi Vigyan Kendra (KVK) or agriculture officer.
+              </div>
+            )}
+
+            {prescription.match_found !== false && prescription.crop_listed === false && (
+              <div role="alert" style={{
+                padding: 'var(--space-3)', borderRadius: 'var(--radius-md)', backgroundColor: 'rgba(245, 158, 11, 0.1)',
+                border: '1px solid var(--accent-500)', color: 'var(--accent-700)', fontSize: 'var(--text-xs)', lineHeight: 1.5, fontWeight: 500,
+              }}>
+                ⚠️ AgriMind's record for {prescription.chemical_remedy.name} does not list {prescription.crop}.
+                Use it only if the product label lists this crop; otherwise consult your local KVK.
+              </div>
+            )}
+
             {/* Prescribed Chemical Remedy with Tank Dosage */}
+            {prescription.match_found !== false && (
             <div className="card" style={{ border: '1px solid var(--border-focus)', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
                 <div>
@@ -334,8 +354,10 @@ export const TreatmentAdvisor = () => {
                 <strong>Application Instructions:</strong> {prescription.chemical_remedy.precautions}
               </div>
             </div>
+            )}
 
-            {/* Certified Bio-Organic Alternative */}
+            {/* Certified Bio-Organic Alternative (only when one actually matches) */}
+            {prescription.organic_match_found !== false && (
             <div className="card" style={{ backgroundColor: 'var(--bg-tertiary)', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
@@ -354,6 +376,7 @@ export const TreatmentAdvisor = () => {
                 <div><strong>Pre-Harvest Waiting Period:</strong> {prescription.organic_remedy.pre_harvest_interval_days} Days (Zero Chemical Residue)</div>
               </div>
             </div>
+            )}
 
             {/* Standard Personal Protective Equipment (PPE) Guidelines */}
             <div className="card" style={{ padding: 'var(--space-4)' }}>

@@ -107,7 +107,7 @@ export const CropRecommendation = () => {
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
             <span className="badge badge-success">ML Model 2 Active</span>
             <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>
-              RF + XGBoost Ensemble • 98.64% Validated Accuracy
+              RF + XGBoost Ensemble • benchmarked on a public dataset, not field-validated
             </span>
           </div>
           <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 800, marginTop: 'var(--space-1)' }}>
@@ -410,7 +410,7 @@ export const CropRecommendation = () => {
                   {/* Confidence Progress Meter */}
                   <div style={{ textAlign: 'right', minWidth: '110px' }}>
                     <div style={{ fontSize: 'var(--text-2xl)', fontWeight: 800, color: 'var(--primary-500)' }}>
-                      {rec.confidence_percentage}
+                      {rec.suitability_score != null ? rec.confidence_percentage : '–'}
                     </div>
                     <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)' }}>Suitability Match</div>
                     <div style={{
@@ -422,7 +422,7 @@ export const CropRecommendation = () => {
                       width: '100%'
                     }}>
                       <div style={{
-                        width: rec.confidence_percentage,
+                        width: rec.suitability_score != null ? `${rec.suitability_score}%` : 0,
                         height: '100%',
                         backgroundColor: 'var(--primary-500)',
                       }} />

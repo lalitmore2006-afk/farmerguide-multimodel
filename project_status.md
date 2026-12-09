@@ -12,7 +12,7 @@
 ### Core Problems Solved:
 1. **Elimination of "Hallucinated" or Static Canned Advisories**: Earlier agricultural bots generated instant, hardcoded text (e.g., constantly recommending Jute with static 80/50/45 NPK values regardless of soil or season). AgriMind AI connects queries to real, verified machine learning models and institutional databases.
 2. **Elimination of Fake Disease Scanning & Strict Out-of-Distribution (OOD) Guardrail**: Traditional mobile apps display arbitrary random percentage bars on leaf photos based on superficial RGB color averages. AgriMind AI replaces this with:
-   - A real, fine-tuned Vision Transformer (ViT) achieving **99.79% benchmark accuracy** across 38 PlantVillage classes (demonstrated **96.8% confidence** on tomato early blight foliar lesions).
+   - A real, fine-tuned Vision Transformer (ViT) with **99.79 % accuracy reported by the model author** on PlantVillage lab images across 38 classes (field-photo accuracy not measured; see §10, Phase 6) (demonstrated **96.8% confidence** on tomato early blight foliar lesions).
    - An **Industrial Out-Of-Distribution (OOD) & Foliar Validation Layer**: Non-plant images (documents, notebooks, deity statues, vehicles, people) are strictly rejected with `is_valid_leaf: false` and a clear instructional warning. No random percentages or fake treatments are ever displayed on non-crop data.
 3. **Transparent Explainable AI (The "Thinking Engine")**: In complex agronomy, farmers and agronomists need to understand *why* a diagnosis or dosage was made. The platform decomposes every query, queries specialist sub-models, checks toxicological bans, and outputs an expandable, step-by-step reasoning chain with latency tracking.
 4. **Institutional Agronomic Accuracy**: All fertilizer recommendations strictly implement Indian Council of Agricultural Research (ICAR) Soil Health Card norms and convert nutrient deficits into exact commercial bags (Neem Coated Urea 45kg, DAP 50kg, MOP 50kg). All pesticide recommendations strictly follow Central Insecticides Board & Registration Committee (CIBRC) and Supreme Court bans.
@@ -58,11 +58,11 @@
      ├──────────────────────────────────────────────┤  ├──────────────────────────────────────────────┤
      │ 1. Plant Disease Vision Transformer (ViT)    │  │ 4. ICAR Soil Health Card Calculator          │
      │    - kimcomehome/plantvillage-vit            │  │    - Elemental deficit to commercial bags    │
-     │    - 99.79% Benchmark Accuracy (38 classes)  │  │    - 45kg Urea, 50kg DAP, 50kg MOP          │
+     │    - 99.79% author lab benchmark (38 cls.)   │  │    - 45kg Urea, 50kg DAP, 50kg MOP          │
      │    - Foliar check + OOD Entropy Rejection    │  │                                              │
      │ 2. Crop Recommendation Ensemble              │  │ 5. CIBRC Pesticide & Spray Calibrator        │
      │    - Random Forest + XGBoost Soft Voting     │  │    - Dilution rates for 15L, 20L, 100L tanks │
-     │    - 98.64% Validated Accuracy (22 crops)    │  │    - Pre-Harvest Interval (PHI) windows      │
+     │    - 98.64% dataset test split (22 crops)    │  │    - Pre-Harvest Interval (PHI) windows      │
      │ 3. Agmarknet Mandi Economic Engine           │  │ 6. Phenological Crop Growth Guide            │
      │    - Yield (Q), Costs, Gross, Net ROI        │  │    - 6 biological life stages per crop       │
      └──────────────────────────────────────────────┘  └──────────────────────────────────────────────┘
@@ -109,12 +109,12 @@ c:\Users\Lalit More\OneDrive\Desktop\coding\EDI\
 │   │   │   └── farms.py               <-- /api/v1/farms (CRUD for farmer properties)
 │   │   └── ml/
 │   │       ├── crop_recommendation/
-│   │       │   ├── model.py           <-- CropRecommender singleton (98.64% RF + XGBoost ensemble)
+│   │       │   ├── model.py           <-- CropRecommender singleton (RF + XGBoost ensemble)
 │   │       │   ├── metadata.py        <-- CROP_CATALOG (22 crops), calculate_profitability()
 │   │       │   └── weights/
 │   │       │       └── crop_ensemble_model.pkl <-- Trained model artifact
 │   │       ├── disease_detection/
-│   │       │   └── model.py           <-- PlantDiseaseClassifier (99.79% ViT + Foliar & OOD Rejection)
+│   │       │   └── model.py           <-- PlantDiseaseClassifier (ViT + Foliar & OOD Rejection)
 │   │       ├── treatment_advisor/
 │   │       │   ├── database.py        <-- APPROVED_PESTICIDES, ORGANIC_REMEDIES, BANNED_CHEMICALS
 │   │       │   └── engine.py          <-- TreatmentAdvisor, pump dilution calculations
@@ -171,7 +171,7 @@ c:\Users\Lalit More\OneDrive\Desktop\coding\EDI\
 
 ### 4.2. Plant Disease Vision Transformer with OOD Rejection Layer
 - [x] **Model**: Fine-tuned Vision Transformer (`kimcomehome/plantvillage-vit-leaf-disease`) running on PyTorch.
-- [x] **Verified Accuracy**: 99.79% validation accuracy across 38 PlantVillage classes.
+- [x] **Benchmark (author-reported, not verified by AgriMind)**: 99.79 % on a held-out PlantVillage split (lab photos; possibly optimistic). Field accuracy not measured.
 - [x] **Real-World Test Verification**: Tested on authentic high-resolution foliar lesion leaf image (`uploads/sample_tomato_early_blight.jpg`):
   - Result: `Tomato___Early_blight` with **96.83% confidence**, top-2 candidate `Septoria leaf spot` (0.39%), normalized entropy 0.068.
   - Linked to certified CIBRC chemical remedy (`Mancozeb 75% WP @ 2.0g/L` or `Azoxystrobin combo @ 1.0ml/L`) with 7-day PHI.
@@ -183,7 +183,7 @@ c:\Users\Lalit More\OneDrive\Desktop\coding\EDI\
 
 ### 4.3. Multi-Model Crop Recommendation Ensemble
 - [x] **Model**: Soft-voting ensemble combining **Random Forest** and **XGBoost Classifier**.
-- [x] **Verified Accuracy**: 98.64% test accuracy across 22 major Indian crops.
+- [x] **Measured benchmark**: 98.64 % on the held-out test split of the training dataset (22 crops), 97.5 % 5-fold CV. Not validated on real farm outcomes.
 - [x] **Environmental Calibration**:
   - Calibrated Black Soil Kharif vector ($N=115, P=45, K=22, pH=7.0, T=24.5^\circ\text{C}, H=79.5\%, R=80\text{mm}$).
   - Tested: Successfully recommends **Cotton (Kapas) with 99.9% suitability match** and projected net profit ₹338,650 on 6.5 acres. No longer falsely defaults to Jute!
@@ -490,3 +490,47 @@ Six regression tests were added.
 - Open-Meteo's free API is non-commercial only.
 - Caches and limits are per process. Price lookups read at most 500 records (disclosed when hit).
 - `pages/FeaturePlaceholder.jsx` is no longer used (kept; deleting needs approval).
+
+### 2026-12-09 — Repository state after Phase 5
+- **`main` = `4a50ad8`** (Phases 1, 2, 3 and 5), pushed to `origin/main` (GitHub, **public** repository). On 2026-12-09 the branch `phase5-live-data` was renamed to `main`. The old `master` (baseline `9ddf09e`) and the branches `phase1-chatbot-agent`, `phase2-quality-tooling` and `phase3-security` are still local; all of them are ancestors of `main`.
+- **Secrets check (2026-12-09):** `backend/.env` has never been in any commit. The baseline commit `9ddf09e` contains `backend/agrimind.db` (135 KB; removed from tracking in `bcc2ab0`), so it is in public history. It holds only test-suite data: the fixture account `farmer_test@agrimind.ai` (its password is the public test password), 7 test farms (one named after the owner) with no coordinates, and repeated test chat messages. Low risk. Removing it would need a history rewrite and force push, which needs the user's decision.
+- The tracked model binaries (`crop_model.pkl`, `best_model.pth`, `mobilenet_v2_plantvillage.bin`) are intended.
+
+**Open items**
+1. Live data: the user's free data.gov.in key, then one approved live check of Open-Meteo and data.gov.in (`MANDI_RESOURCE_ID` still unconfirmed). The user had trouble with the data.gov.in sign-up form (2026-12-05).
+2. Phase 4 (RAG): waiting for the user's English, Hindi and Marathi documents in `backend/data/knowledge/`.
+3. Cleanup and accuracy:
+   - accuracy-marketing strings in `CropRecommendation.jsx`, `DiseaseDetection.jsx`, `crop_recommendation/model.py` and `disease_detection/model.py`;
+   - the unused `FeaturePlaceholder.jsx` (deleting it needs approval);
+   - `TreatmentAdvisor` matches crops by substring;
+   - the chat uses the first or located farm, not the farm selected in the UI (needs `farm_id` in the chat contract);
+   - the mobile chat layout;
+   - `pip-audit` has not been run.
+4. Optional: delete the merged local phase branches and `master` (needs approval).
+
+### 2026-12-09 — Phase 6: honest accuracy claims and label-safe treatment advice (branch `phase6-accuracy-cleanup`)
+**Changed**
+- **Model claims:**
+  - Crop model: "98.64 %" is now described as what it is, our measured test-split accuracy on the training dataset (read from `crop_model.pkl`; the hardcoded `0.9864` fallback is gone). It is not field-validated.
+  - Disease ViT: "99.79 %" is now attributed to the model author (Hugging Face model card `kimcomehome/plantvillage-vit-leaf-disease`: PlantVillage lab images, a possibly leaky split, field accuracy not measured), as `MODEL_BENCHMARK_NOTE`. The "Verified 99.79 %" startup prints are gone.
+  - The UI (Dashboard, CropRecommendation, DiseaseDetection) and the top of this file use the same wording. The Dashboard also no longer claims a CNN, a "97 % target", mandi *forecasting* or a "Mixture-of-Experts".
+- **Crop recommender without its model:** it no longer invents confidence `0.982` / "98.2 %". It returns `None` and "not scored"; the bar shows 0 and the label "–". The chat's rule-based handler already says the model is unavailable (now locked by a test).
+- **Treatment engine:**
+  - Crops now match the product's listed crops by whole name or bracketed alias (`crop_on_label`). Before, substrings matched, so "pea" matched "Peach" and "sweet potato" matched "Potato".
+  - New additive field `crop_listed`.
+- **Treatment Advisor page:**
+  - When `match_found` is false, it no longer shows the list's default chemical, its dose and its stage alerts as a prescription. It says no product matches and to consult the KVK.
+  - It warns when the product's record doesn't list the crop.
+  - It hides the organic card when none matches.
+
+**Review:** code-reviewer approved with fixes. Fixed: the full-width "unscored" bar, `crop_on_label` accepting extra words, and the leftover overclaims (Dashboard and this file). One finding was not reachable, because the chat already refuses when the model is unloaded; that is now covered by a test instead of new code.
+
+**Verification**
+- `pytest test_accuracy_cleanup.py test_live_data.py test_security.py test_api_hardening.py test_chat_agent.py test_llm_providers.py test_llm_orchestrator.py test_system_accuracy.py test_step5.py` (keys blank): **373 passed**. The 1 warning is Starlette's own `anyio` deprecation.
+- `test_step0`–`4`: exit 0.
+- ruff, ESLint and `npm run build`: clean.
+- `agrimind.db` hash unchanged.
+
+**Known limitation (pre-existing):** treatment *disease* matching is still by substring (`engine.py` `disease_match`), so a short term like "rot" matches broadly. The chat tool's singular/plural fallback depends on it, so it needs its own careful change.
+
+**Still open:** live data check (user's key); Phase 4 documents; `pip-audit` and deleting `FeaturePlaceholder.jsx` and the merged branches (need approval); chat ignores the farm selected in the UI; mobile chat layout.

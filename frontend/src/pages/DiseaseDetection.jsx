@@ -112,7 +112,7 @@ export const DiseaseDetection = () => {
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
             <span className="badge badge-success">ViT-Base Model Active</span>
-            <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>PlantVillage 38-Class • 99.79% Benchmark Accuracy</span>
+            <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>PlantVillage 38-Class • lab benchmark 99.8% (author-reported); field photos less accurate</span>
           </div>
           <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 800, marginTop: 'var(--space-1)' }}>
             Crop Disease Scanner & Visual Diagnostics
@@ -341,7 +341,7 @@ export const DiseaseDetection = () => {
                     color: 'var(--text-tertiary)',
                     lineHeight: 1.6
                   }}>
-                    <strong style={{ color: 'var(--text-primary)' }}>📸 How to photograph a leaf for 99.8% accurate diagnosis:</strong>
+                    <strong style={{ color: 'var(--text-primary)' }}>📸 How to photograph a leaf for the most reliable diagnosis:</strong>
                     <ul style={{ paddingLeft: '1.2rem', marginTop: '4px', display: 'flex', flexDirection: 'column', gap: '2px' }}>
                       <li>Place a single affected leaf flat under good daylight.</li>
                       <li>Avoid background clutter, documents, people, or non-agricultural objects.</li>
@@ -444,7 +444,7 @@ export const DiseaseDetection = () => {
                           Differential Diagnoses (ViT Top Candidates)
                         </span>
                         <span style={{ fontSize: '10px', color: 'var(--primary-400)', fontWeight: 600 }}>
-                          99.79% Benchmark
+                          Model probabilities
                         </span>
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -474,7 +474,7 @@ export const DiseaseDetection = () => {
                     <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
                       <RiMedicineBottleLine style={{ color: 'var(--primary-500)', fontSize: '1.25rem' }} />
                       <h4 style={{ fontSize: 'var(--text-sm)', fontWeight: 700 }}>
-                        Verified Chemical & Agronomic Treatment
+                        Reference Treatment (check the product label or your KVK)
                       </h4>
                     </div>
 

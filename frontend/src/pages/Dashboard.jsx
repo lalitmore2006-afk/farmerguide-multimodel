@@ -15,7 +15,7 @@ export const Dashboard = () => {
   const quickActions = [
     {
       title: 'Scan Plant Disease',
-      desc: 'Upload leaf photo to diagnose diseases via 97%+ accuracy CNN model',
+      desc: 'Upload leaf photo to diagnose diseases with the PlantVillage vision model',
       icon: <FiCamera style={{ fontSize: '1.75rem', color: 'var(--primary-500)' }} />,
       to: '/disease',
       badge: 'Step 1',
@@ -48,14 +48,14 @@ export const Dashboard = () => {
   ];
 
   const specialistModels = [
-    { name: 'Disease Detection (CNN)', status: 'Active Ready (Step 1)', accuracy: '97% Target' },
-    { name: 'Crop Recommender (Ensemble)', status: 'Active Ready (Step 2)', accuracy: '97% Target' },
-    { name: 'Pesticide & Treatment Engine', status: 'Knowledge Base (Step 3)', accuracy: 'Safety Verified' },
+    { name: 'Disease Detection (ViT)', status: 'Active Ready (Step 1)', accuracy: 'Lab benchmark; confirm in field' },
+    { name: 'Crop Recommender (Ensemble)', status: 'Active Ready (Step 2)', accuracy: 'Dataset benchmark' },
+    { name: 'Pesticide & Treatment Engine', status: 'Knowledge Base (Step 3)', accuracy: 'CIBRC reference list' },
     { name: 'Crop Growth Guide (POP)', status: 'Curated (Step 4)', accuracy: 'Agronomic Standard' },
-    { name: 'Soil & Fertilizer Advisory', status: 'Model (Step 5)', accuracy: 'NPK Balanced' },
-    { name: 'Hyperlocal Weather & Irrigation', status: 'API (Step 6)', accuracy: 'Realtime' },
-    { name: 'Mandi Net-Price Forecasting', status: 'Time-Series (Step 7)', accuracy: 'Trend Predictive' },
-    { name: 'AI Mixture-of-Experts Router', status: 'Connected (Step 8)', accuracy: 'NLU Intent Driven' },
+    { name: 'Soil & Fertilizer Advisory', status: 'Model (Step 5)', accuracy: 'ICAR norms' },
+    { name: 'Weather & Irrigation', status: 'Open-Meteo (Step 6)', accuracy: 'Live forecast' },
+    { name: 'Mandi Prices', status: 'Agmarknet (Step 7)', accuracy: 'Reported prices, no forecast' },
+    { name: 'AI Farm Advisor (chat)', status: 'LLM + tools (Step 8)', accuracy: 'Grounded in engines' },
   ];
 
   return (

@@ -1,7 +1,8 @@
 """
 AgriMind AI — Deep Learning Disease Detection Model (Vision Transformer - ViT)
 Pre-trained and fine-tuned on the benchmark PlantVillage dataset (54,306 images across 38 classes).
-Achieves 99.79% validation accuracy on leaf disease classification with CIBRC remedies,
+The model author reports 99.79 % accuracy on a held-out PlantVillage split (lab photos of detached leaves;
+possibly optimistic, field accuracy not measured: see the model card). Adds CIBRC remedies,
 Pre-Harvest Intervals (PHI), and expert escalation guardrails.
 """
 
@@ -19,6 +20,10 @@ from pathlib import Path
 from app.ml.disease_detection.classes import DISEASE_CLASSES, DISEASE_METADATA
 
 MODEL_CHECKPOINT = "kimcomehome/plantvillage-vit-leaf-disease"
+# From the model card (Evaluation and Limits sections); not measured by AgriMind.
+MODEL_BENCHMARK_NOTE = (
+    "99.79% reported by the model author on PlantVillage lab images (possibly optimistic); accuracy on field photos not measured and expected to be lower"
+)
 LOCAL_WEIGHTS_DIR = Path(__file__).resolve().parent / "weights" / "plantvillage_vit"
 
 # Disease label returned when the OOD guardrail rejects a photo (not a crop leaf).
@@ -60,7 +65,7 @@ def check_foliar_presence(image: Image.Image) -> tuple[bool, float]:
 
 class DiseaseDetector:
     """
-    Industry-grade inference manager using a 99.79% accurate Vision Transformer (ViT)
+    Inference manager for a Vision Transformer (ViT)
     model fine-tuned on PlantVillage across 38 distinct crop-disease conditions.
     Equipped with an Out-Of-Distribution (OOD) rejection guardrail ensuring only
     genuine crop leaves are diagnosed.
@@ -82,7 +87,7 @@ class DiseaseDetector:
             self.model.to(self.device)
             self.model.eval()
             self.has_trained_weights = True
-            print("✅ Verified 99.79% Vision Transformer Disease Model loaded and operational.")
+            print("✅ PlantVillage ViT disease model loaded.")
         except Exception as e:  # noqa: BLE001 — try the Hub fallback, else run without the model
             if model_source != MODEL_CHECKPOINT:
                 print(f"⚠️ Local weights failed to load ({e}), attempting fallback to HF hub...")
@@ -92,7 +97,7 @@ class DiseaseDetector:
                     self.model.to(self.device)
                     self.model.eval()
                     self.has_trained_weights = True
-                    print("✅ Verified 99.79% Vision Transformer Disease Model loaded from HF Hub.")
+                    print("✅ PlantVillage ViT disease model loaded from the Hugging Face Hub.")
                     return
                 except Exception as ex:  # noqa: BLE001 — reported; the detector then runs without a model
                     print(f"⚠️ Error loading fallback ViT model from hub: {ex}")
@@ -167,7 +172,7 @@ class DiseaseDetector:
                 "needs_expert_review": True,
                 "top_candidates": [],
                 "model_architecture": "Vision Transformer (ViT-Base / PlantVillage 38-Class)",
-                "model_accuracy_benchmark": "99.79%",
+                "model_accuracy_benchmark": MODEL_BENCHMARK_NOTE,
                 "escalation_message": (
                     "⚠️ Non-Plant Image Detected: No agricultural crop leaf was identified. "
                     "Please upload a clear photograph of an agricultural crop leaf."
@@ -221,7 +226,7 @@ class DiseaseDetector:
             "needs_expert_review": needs_expert_review,
             "top_candidates": top_candidates,
             "model_architecture": "Vision Transformer (ViT-Base / PlantVillage 38-Class)",
-            "model_accuracy_benchmark": "99.79%",
+            "model_accuracy_benchmark": MODEL_BENCHMARK_NOTE,
             "escalation_message": (
                 "⚠️ Confidence is below 70%. Recommendation flagged for Krishi Vigyan Kendra agronomist review. "
                 "Please do not apply high dosages before confirmation."

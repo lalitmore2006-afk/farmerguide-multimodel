@@ -4,6 +4,7 @@ Matches crop pathogens with CIBRC-registered remedies, calculates sprayer tank d
 evaluates growth-stage restrictions, and enforces banned chemical guardrails.
 """
 
+import re
 import sys
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
@@ -12,6 +13,22 @@ from app.ml.treatment_advisor.database import (
     APPROVED_PESTICIDES, ORGANIC_REMEDIES, BANNED_CHEMICALS
 )
 from app.ml.treatment_advisor.banned_matcher import find_banned_chemicals
+
+
+def crop_on_label(crop: str, target_crops: list) -> bool:
+    """True if `crop` is one of the product's listed crops: the whole name or a bracketed alias must be equal
+    ('Corn (Maize)' accepts 'corn' and 'maize'; a plural 's'/'es' is allowed). 'pea' is not 'Peach',
+    'sweet potato' is not 'Potato' and 'pepper' is not 'Bell Pepper'."""
+    raw = " ".join(str(crop or "").lower().replace("_", " ").split())
+    if not raw:
+        return False
+    forms = {raw, re.sub(r"es$", "", raw), re.sub(r"s$", "", raw)} - {""}
+    for target in target_crops or []:
+        t = str(target).lower()
+        names = {t} | {part.strip() for part in re.split(r"[()/,]", t) if part.strip()}
+        if forms & names:
+            return True
+    return False
 
 
 class TreatmentAdvisor:
@@ -89,7 +106,7 @@ class TreatmentAdvisor:
         matched_pesticides = []
         for p in self.pesticides:
             # Check crop match
-            crop_match = any(crop_clean in c.lower() or c.lower() in crop_clean for c in p["target_crops"])
+            crop_match = crop_on_label(crop_clean, p["target_crops"])
             # Check disease match
             disease_match = any(
                 disease_clean in d.lower() or d.lower() in disease_clean
@@ -136,6 +153,9 @@ class TreatmentAdvisor:
             # list defaults, not a match for this disease or pest.
             "match_found": bool(matched_pesticides),
             "organic_match_found": bool(matched_organic),
+            # Additive: whether AgriMind's record for the chosen product lists this crop. False means
+            # off-label for this crop as far as AgriMind knows: use only if the product label lists it.
+            "crop_listed": bool(matched_pesticides) and crop_on_label(crop_clean, primary_chemical["target_crops"]),
             "crop": crop,
             "disease": disease_or_pest,
             "growth_stage": growth_stage,
