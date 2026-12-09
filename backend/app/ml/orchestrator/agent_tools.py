@@ -1203,7 +1203,8 @@ def _tool_get_mandi_prices(a: Dict[str, Any], context: Dict[str, Any]) -> Dict[s
         "latest_arrival_date": result["latest_arrival_date"],
         "summary": result["summary"],
         "markets": [
-            {k: r.get(k) for k in ("market", "district", "variety", "arrival_date", "min_price", "max_price", "modal_price")}
+            {k: r.get(k) for k in ("market", "district", "variety", "arrival_date", "min_price", "max_price", "modal_price",
+                                  "suspect")}
             for r in result["records"][:8]
         ],
         "notes": result["notes"],

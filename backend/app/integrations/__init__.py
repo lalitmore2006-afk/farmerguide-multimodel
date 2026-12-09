@@ -37,4 +37,8 @@ def bounded_get(url: str, params: Dict[str, Any], timeout: float, max_bytes: int
                 body.extend(chunk)
                 if len(body) > max_bytes:
                     raise ResponseTooLarge("response too large")
-            return httpx.Response(resp.status_code, headers=resp.headers, content=bytes(body), request=resp.request)
+            # iter_bytes() has already decompressed the body, so the rebuilt response must not keep the
+            # Content-Encoding / Content-Length of the compressed original (httpx would decode it twice:
+            # DecodingError on gzip-compressed Open-Meteo replies, found in the first live test).
+            headers = [(k, v) for k, v in resp.headers.items() if k.lower() not in ("content-encoding", "content-length")]
+            return httpx.Response(resp.status_code, headers=headers, content=bytes(body), request=resp.request)

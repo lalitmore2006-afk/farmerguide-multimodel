@@ -169,7 +169,12 @@ export const MarketPrices = () => {
                     <td style={{ padding: 'var(--space-3)' }}>{r.variety || '—'}</td>
                     <td style={{ padding: 'var(--space-3)' }}>{rupees(r.min_price)}</td>
                     <td style={{ padding: 'var(--space-3)' }}>{rupees(r.max_price)}</td>
-                    <td style={{ padding: 'var(--space-3)', fontWeight: 700 }}>{rupees(r.modal_price)}</td>
+                    <td style={{ padding: 'var(--space-3)', fontWeight: 700 }}>
+                      {rupees(r.modal_price)}
+                      {r.suspect && (
+                        <span title="Looks like a data-entry error; left out of the price range" aria-label="possible data-entry error"> ⚠️</span>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

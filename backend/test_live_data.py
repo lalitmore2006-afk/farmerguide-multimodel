@@ -183,7 +183,8 @@ def test_mandi_prices_with_lowercase_schema(configured):
     assert query["filters[commodity]"] == "Onion" and query["filters[state]"] == "Maharashtra"
     assert result["latest_arrival_date"] == "2026-12-04"
     assert result["summary"] == {"markets_reporting": 2, "lowest_modal_price": 1600.0,
-                                 "highest_modal_price": 1700.0, "median_modal_price": 1650.0}
+                                 "highest_modal_price": 1700.0, "median_modal_price": 1650.0,
+                                 "reports_left_out": 0}
     assert [r["market"] for r in result["records"]] == ["Pimpalgaon", "Yeola", "Lasalgaon"]  # 'NR' price dropped
 
 
@@ -443,3 +444,40 @@ def test_live_data_requests_send_an_explicit_user_agent():
 
     bounded_get("https://example.invalid/x", {}, 5, transport=httpx.MockTransport(handler))
     assert seen["ua"] == USER_AGENT and "python-httpx" not in seen["ua"]
+
+
+def test_bounded_get_handles_gzip_compressed_replies():
+    """Open-Meteo gzips its JSON; the body must be decoded exactly once (live DecodingError, 2026-12-09)."""
+    import gzip
+    import json as _json
+    from app.integrations import bounded_get
+    payload = {"daily": {"time": ["2026-12-09"]}}
+
+    def handler(request):
+        return httpx.Response(200, headers={"Content-Encoding": "gzip", "Content-Type": "application/json"},
+                              content=gzip.compress(_json.dumps(payload).encode()))
+
+    resp = bounded_get("https://example.invalid/x", {}, 5, transport=httpx.MockTransport(handler))
+    assert resp.json() == payload
+
+
+def test_data_entry_errors_are_flagged_and_left_out_of_the_range(configured):
+    """Live data had onion at ₹7/quintal; it must not become the headline 'lowest price'."""
+    recs = [_lower_rec("Lasalgaon", "09/12/2026", 2400), _lower_rec("Umrane", "09/12/2026", 2800),
+            _lower_rec("Pimpalgaon", "09/12/2026", 2500), _lower_rec("Vaduj", "09/12/2026", 7)]
+    responses = [_resp(json_body=_mandi_body(LOWER_SCHEMA, recs[:1])), _resp(json_body=_mandi_body(LOWER_SCHEMA, recs))]
+    with patch(MANDI_GET, side_effect=responses):
+        result = mandi.get_prices("onion")
+    s = result["summary"]
+    assert s["lowest_modal_price"] == 2400 and s["highest_modal_price"] == 2800 and s["reports_left_out"] == 1
+    assert any("data-entry errors" in n and "Vaduj" in n for n in result["notes"])
+    flagged = [r for r in result["records"] if r.get("suspect")]
+    assert [r["market"] for r in flagged] == ["Vaduj"] and len(result["records"]) == 4
+
+
+def test_few_reports_are_never_flagged(configured):
+    recs = [_lower_rec("Lasalgaon", "09/12/2026", 2400), _lower_rec("Vaduj", "09/12/2026", 7)]
+    responses = [_resp(json_body=_mandi_body(LOWER_SCHEMA, recs[:1])), _resp(json_body=_mandi_body(LOWER_SCHEMA, recs))]
+    with patch(MANDI_GET, side_effect=responses):
+        result = mandi.get_prices("onion")
+    assert result["summary"]["reports_left_out"] == 0 and result["summary"]["lowest_modal_price"] == 7

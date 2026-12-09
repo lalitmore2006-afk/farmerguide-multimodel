@@ -13,7 +13,7 @@ import logging
 import math
 import re
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 import httpx
 
@@ -107,6 +107,15 @@ def _clean_text(value: Any) -> Optional[str]:
         return None
     text = re.sub(r"\s+", " ", _UNSAFE_CHARS.sub(" ", str(value))).strip()[:60].strip()
     return text or None
+
+
+OUTLIER_FACTOR = 10
+
+
+def _median(sorted_values: List[float]) -> float:
+    n = len(sorted_values)
+    mid = n // 2
+    return sorted_values[mid] if n % 2 else round((sorted_values[mid - 1] + sorted_values[mid]) / 2, 2)
 
 
 def usable_state(value: Any) -> Optional[str]:
@@ -246,7 +255,18 @@ def get_prices(commodity: str, state: Optional[str] = None, district: Optional[s
     records.sort(key=lambda r: (r["arrival_date"] or "", r["modal_price"]), reverse=True)
     latest = records[0]["arrival_date"]
     latest_records = [r for r in records if r["arrival_date"] == latest] if latest else records
-    modal_prices = sorted(r["modal_price"] for r in latest_records)
+    all_modal = sorted(r["modal_price"] for r in latest_records)
+    median = _median(all_modal)
+    # Agmarknet contains data-entry errors (live example: onion reported at ₹7/quintal in Maharashtra).
+    # With 3+ reports, a modal price more than OUTLIER_FACTOR below or above the median is kept in the list
+    # but flagged and left out of the headline range, and a note says so.
+    suspect = []
+    if len(all_modal) >= 3 and median > 0:
+        for r in records:
+            if r["arrival_date"] == latest and not (median / OUTLIER_FACTOR <= r["modal_price"] <= median * OUTLIER_FACTOR):
+                r["suspect"] = True
+                suspect.append(r)
+    modal_prices = sorted(r["modal_price"] for r in latest_records if not r.get("suspect")) or all_modal
     result = {
         "status": "ok",
         "source": SOURCE,
@@ -258,13 +278,16 @@ def get_prices(commodity: str, state: Optional[str] = None, district: Optional[s
             "markets_reporting": len({(r["market"], r["district"]) for r in latest_records}),
             "lowest_modal_price": modal_prices[0],
             "highest_modal_price": modal_prices[-1],
-            "median_modal_price": modal_prices[len(modal_prices) // 2] if len(modal_prices) % 2
-            else round((modal_prices[len(modal_prices) // 2 - 1] + modal_prices[len(modal_prices) // 2]) / 2, 2),
+            "median_modal_price": median,
+            "reports_left_out": len(suspect),
         },
         "records": records[:50],
         "notes": ["Prices are as reported by APMC markets to Agmarknet and can lag by a day or more."]
         + ([f"Only the first {MAX_RECORDS} reports were read; narrow by state or district for a complete "
-            "picture."] if truncated else []),
+            "picture."] if truncated else [])
+        + ([f"{len(suspect)} report(s) look like data-entry errors (more than {OUTLIER_FACTOR}x away from the "
+            f"median, e.g. ₹{suspect[0]['modal_price']:,.0f} at {suspect[0]['market']}) and are left out of the "
+            "price range; they are still listed and marked."] if suspect else []),
         "cached": False,
     }
     _result_cache.set(key, result)

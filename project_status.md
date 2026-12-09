@@ -581,3 +581,22 @@ Six regression tests were added.
   - httpx with any other agent: 0.9 s.
 
   `bounded_get` now sends an explicit, honest `USER_AGENT = "AgriMind/1.0 (farm advisory app)"` (no personal data); keyless test: 0.9 s. The separate 30 s mandi timeout and the clearer message stay as reasonable hardening. Regression test added. `pytest test_live_data.py test_chat_agent.py`: 185 passed.
+
+### 2026-12-09 — Live verification with the user's key (user granted `.env` access) and two live-only fixes
+**Live results.** The key was read in-process only and never printed.
+- **Mandi prices work.** `MANDI_RESOURCE_ID` 9ef84268-… is confirmed: its field list maps.
+  - Onion, Maharashtra: 47 markets, arrival date 2026-12-09, about 2 s.
+  - Lowercase "maharashtra": same result (filters are normalised).
+  - + Nashik: 14 markets.
+  - + Lasalgaon: 3 markets, ₹2,300–2,500 per quintal.
+  - Grapes at Lasalgaon: correctly "no recent prices".
+- **Weather (Open-Meteo) was broken live, now fixed and verified:** a 7-day forecast for Nashik, about 1 s.
+
+**Fix 1, gzip double-decoding.** `bounded_get` rebuilt the response with the original `Content-Encoding: gzip` header after `iter_bytes()` had already decompressed the body, so every gzipped Open-Meteo reply raised `DecodingError`. The mocks never used gzip. It now drops `Content-Encoding` and `Content-Length`; regression test added.
+
+**Fix 2, data-entry errors in Agmarknet.** A live report listed onion at ₹7 per quintal, which became the headline "lowest price".
+- With 3 or more reports, a modal price more than 10× from the day's median is flagged (`suspect`), left out of the low–high range (`summary.reports_left_out`), named in a note, and marked ⚠ in the Market Prices table and the chat table.
+- It is never hidden.
+- Live result: onion, Maharashtra, ₹500–3,900 (median ₹2,500), 1 report left out.
+
+**Verification:** full suite (keys blank) **396 passed**. ruff, ESLint and build: clean. `agrimind.db` hash unchanged.

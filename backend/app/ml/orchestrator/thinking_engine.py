@@ -1628,7 +1628,7 @@ class AgriculturalOrchestrator:
         rows = "\n".join(
             f"| {r.get('market') or '-'} | {r.get('district') or '-'} | {r.get('variety') or '-'} | "
             f"{_rupees_or_dash(r.get('min_price'))} | {_rupees_or_dash(r.get('max_price'))} | "
-            f"**{_rupees_or_dash(r['modal_price'])}** |"
+            f"**{_rupees_or_dash(r['modal_price'])}**{' ⚠' if r.get('suspect') else ''} |"
             for r in result["records"][:8]
         )
         where = result["filters"].get("state") or "all states"
