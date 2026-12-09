@@ -628,3 +628,40 @@ Implements plan §2.1–2.6. The user has not supplied documents yet: they add f
 - **Verification:** `ruff check .` clean; `python -c "import app.main"` OK (prints "Knowledge library: empty – run …"); `pytest test_knowledge_base.py test_chat_agent.py test_llm_orchestrator.py test_live_data.py -q` → **220 passed**; full suite `pytest -q` → **420 passed** (397 before + 23 new); `agrimind.db` hash unchanged (`2e5450d9…`).
 - **Limits / next:** no documents yet, so no hit@5/MRR measured; no OCR (scanned or legacy-font PDFs are flagged and skipped); the excerpt/Sources text is not translated; library passages count as grounding sources, so a document's dose can be repeated by the LLM (intended by the plan, cited). Not reviewed by `code-reviewer`/`security-reviewer` yet (prompt injection through document text, the new dependency).
 - **Review fixes (same day, follow-up commit):** per-answer `mandi_lookups`/`knowledge_searches` limits reset for each provider run (citation keys stay shared); the "Capabilities Overview" thought only on the menu path, with a "Document library excerpts" thought on the excerpt path; `E5Embedder.available()` uses `weights_complete()` (includes `tokenizer.json`); the model loads with `use_safetensors=True` (the downloaded weights are `model.safetensors`); document text and `sources.json` title/publisher are Markdown-escaped in excerpts and the Sources list; ingestion skips files over `MAX_FILE_BYTES` (50 MB) and PDFs over `MAX_PDF_PAGES` (1,000). Four regression tests added (27 in `test_knowledge_base.py`); the four suites → **224 passed**; ruff clean; `import app.main` OK; `agrimind.db` hash unchanged.
+
+### 2026-12-10 — First real documents: validation, rights, calibration (branch `rag-first-documents`)
+The user supplied 16 candidate government PDFs (a 23-item download kit in their Downloads folder). Five KVK Yavatmal Marathi leaflets that had failed with SSL errors downloaded with full certificate checks (`curl --ca-native`). The ICAR Rabi 2021-22 advisory came from icar.org.in, because icar.gov.in fails its certificate name check, which was not bypassed. MPKV Rahuri's 2025 Marathi recommendations were added as an alternative. PPQS grapes IPM is gone (404).
+- **Rights:** checked against each publisher's website policy. Only **NHB** permits this use (non-commercial, with credit). PPQS and NITI require permission. ICAR, ICAR-CRIDA and MANAGE are unclear ("All Rights Reserved"). NIPHM, the Soil Health portal, PDKV/KVK and MPKV have no policy found. So the live library has **one document**: `nhb_onion_soil_climate.pdf` (1 page, 2 passages). Permission-request emails and a per-file decision CSV are in the user's download kit.
+- **Rejected on technical grounds:**
+  - NIPHM cotton IPM: encrypted; the publisher's permission flags forbid text extraction.
+  - The ICAR multi-language edition: its Hindi/Marathi pages extract as broken text.
+  - 4 KVK Marathi leaflets: legacy Kruti Dev font.
+  - KVK wheat and MPKV 2025: Unicode, but a broken font map produces plausible-looking wrong Marathi such as `वपक` for पिक. In tests they also pulled unrelated Devanagari queries.
+  - ICAR Rabi: 64 MB and 143 scanned pages.
+- **Pipeline defect found and fixed:** pypdf misreads the ICAR Kharif 2025 English PDF, returning a neighbouring page's text for 152 of its 306 substantial pages, so half the text was lost and page citations were wrong. Poppler reads it correctly.
+  - `ingest.check_text` now refuses a file when ≥3 substantial pages, and ≥10 % of them, repeat the previous page; the message recommends `pdftotext`.
+  - `read_pages` drops the trailing empty part after `pdftotext`'s final form feed. A one-page file keeps page 1.
+  - New `CHECKS_VERSION` in the manifest: when it changes, unchanged files are re-read and re-checked once, still reusing their embeddings. A read error is skipped exactly as on a first read.
+  - Converting the ICAR PDF with `pdftotext` gave 889 passages with correct pages.
+- **Retrieval evaluation:** a local-only index in the session scratchpad, never in `data/` and never sent to an LLM. It holds 14 documents (13 English PDFs plus the ICAR `.txt`, 4,274 passages; build 6 min 51 s on CPU; the incremental rebuild reused all 13 unchanged files).
+  - **hit@5 with the raw question as the query:** English 11/11; Hindi 2/6; Marathi 1/5.
+  - **Agent-style queries** (English plus the farmer's term, as prompt rule 12 asks): **8/8, MRR 0.94**.
+- **Threshold:** 14 off-topic probes (passport, smartphone, paneer recipe, share market, cricket, motorcycle; EN/HI/MR) scored up to **0.837**, so the old 0.80 default let several through. Relevant English questions scored 0.857 or more. The **`RAG_MIN_SCORE` default is now 0.84** (`config.py`, `.env.example`); no off-topic probe passes it.
+- **Citation accuracy:** 76 random passages were checked against poppler's text of the cited PDF page. 74 matched verbatim; the other 2 still matched the cited page best (86–88 % word coverage, hyphenation). None was on a neighbouring page. Before the fix, ICAR passages were off by a page.
+- **Chat integration** (real index and model, mocked LLM, keys blank): 10/10 checks passed.
+  - A cited passage gets AgriMind's Sources list with the real title and page, and a fabricated `[K8]` is removed.
+  - An invented chemical that is in no passage is rejected by the grounding check, and the deterministic path answers.
+  - **Outdated advice:** the 2025 ICAR advisory (p. 58) names monocrotophos, and an answer repeating it gets the banned-chemical notice.
+  - The no-LLM path shows verbatim excerpts for an in-corpus question and nothing for off-topic ones.
+  - Banned or restricted chemicals appear in 10 of the 15 documents, e.g. chlorpyrifos 70× and monocrotophos 22× in ICAR Kharif 2025, and paraquat 15× in DAESI. The guardrail is essential.
+- **Verification:**
+  - `test_knowledge_base.py`: **30 passed** (3 new tests, 2 extended).
+  - Full suite: **427 passed** on the final code (one earlier run had 1 intermittent failure; investigated below).
+  - `test_step0`–`4`: OK. `ruff`: clean. ESLint: clean. `import app.main`: OK.
+  - `agrimind.db` hash unchanged (`2e5450d97873`).
+  - `code-reviewer`: approve; its 3 minor findings were fixed.
+- **Limits / next:**
+  - The library is 1 page until publishers grant permission.
+  - Hindi/Marathi questions retrieve well only through the agent's English query; the no-LLM excerpt path mostly shows nothing for them.
+  - No OCR.
+  - The threshold margin is thin (0.837 vs 0.84). Re-tune with `eval_knowledge_base.py` when real documents are added.

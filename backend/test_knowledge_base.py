@@ -184,6 +184,11 @@ def test_chunks_keep_page_numbers_from_txt_page_breaks_and_pdf(tmp_path):
     assert [p for p, _ in pages] == [1, 2]
     chunks = chunk_pages(pages, 200, 40)
     assert [(c["page"], c["text"]) for c in chunks] == [(1, "first page words here"), (2, "second page words here")]
+    # pdftotext output ends with a form feed after the last page: no phantom extra page.
+    txt.write_text("first page words here\fsecond page words here\f", encoding="utf-8")
+    assert [p for p, _ in read_pages(txt)] == [1, 2]
+    txt.write_text("only page words here\f", encoding="utf-8")  # a one-page pdftotext file keeps "p. 1"
+    assert read_pages(txt) == [(1, "only page words here")]
 
     pdf = tmp_path / "two_pages.pdf"
     pdf.write_bytes(make_pdf(["Yellow rust appears as stripes on wheat leaves.", "Store onions in ventilated sheds."]))
@@ -271,6 +276,65 @@ def test_garbled_hindi_is_flagged_and_skipped(tmp_path):
     assert "Devanagari" in flagged["legacy.txt"]
     assert check_text([(None, HINDI_IRRIGATION)], "hi") is None
     assert check_text([(1, "")], "en").startswith("no extractable text")
+
+
+def test_pdf_whose_pages_repeat_is_flagged_and_skipped(tmp_path):
+    """A malformed PDF that makes pypdf return the neighbouring page's text (real case: ICAR Kharif 2025)."""
+    page = lambda n: f"Page {n} advice: " + " ".join(f"word{n}x{i}" for i in range(40))  # noqa: E731
+    repeated = [page(1), page(2), page(2), page(4), page(4), page(6), page(6), page(8)]
+    docs = tmp_path / "docs"
+    write_docs(docs, {"spread.pdf": make_pdf(repeated), "fine.pdf": make_pdf([page(1), page(2), page(3)])},
+               [source("spread.pdf", "Spread"), source("fine.pdf", "Fine")])
+    report = build_index(docs, tmp_path / "index", FakeEmbedder(), log=lambda _m: None)
+    assert report["indexed"] == ["fine.pdf"]
+    reason = dict(report["flagged"])["spread.pdf"]
+    assert "3 of 8 pages repeat the previous page" in reason and "pdftotext" in reason
+    # A couple of genuinely repeated pages in a long document, and short repeated pages, are accepted.
+    long_doc = [(i, page(i)) for i in range(1, 41)]
+    long_doc[10] = (11, page(10))
+    long_doc[20] = (21, page(20))
+    assert check_text(long_doc, "en") is None
+    assert check_text([(i, "Notes") for i in range(1, 10)] + [(10, page(10))], "en") is None
+
+
+def test_index_built_under_older_checks_is_rechecked_without_reembedding(tmp_path, monkeypatch):
+    from app.ml.knowledge_base import ingest
+    page = lambda n: f"Page {n} advice: " + " ".join(f"word{n}x{i}" for i in range(40))  # noqa: E731
+    docs, index = tmp_path / "docs", tmp_path / "index"
+    write_docs(docs, {"spread.pdf": make_pdf([page(1), page(2), page(2), page(2), page(2)]),
+                      "fine.pdf": make_pdf([page(1), page(2)])},
+               [source("spread.pdf", "Spread"), source("fine.pdf", "Fine")])
+    embedder = FakeEmbedder()
+    with monkeypatch.context() as m:  # an index built before the repeated-page rule existed
+        m.setattr(ingest, "CHECKS_VERSION", 1)
+        m.setattr(ingest, "check_text", lambda pages, language: None)
+        first = build_index(docs, index, embedder, log=lambda _m: None)
+    assert sorted(first["indexed"]) == ["fine.pdf", "spread.pdf"]
+    embedded = embedder.passages_embedded
+    second = build_index(docs, index, embedder, log=lambda _m: None)
+    assert second["reused"] == ["fine.pdf"] and second["indexed"] == []
+    assert "repeat the previous page" in dict(second["flagged"])["spread.pdf"]
+    assert embedder.passages_embedded == embedded  # nothing re-embedded
+    manifest = json.loads((index / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["checks_version"] == ingest.CHECKS_VERSION and set(manifest["documents"]) == {"fine.pdf"}
+    assert build_index(docs, index, embedder, log=lambda _m: None)["reused"] == ["fine.pdf"]
+    assert manifest["documents"]["fine.pdf"]["pages"] == 2
+
+
+def test_recheck_read_error_is_skipped_like_a_first_read(tmp_path, monkeypatch):
+    from app.ml.knowledge_base import ingest
+    docs, index = tmp_path / "docs", tmp_path / "index"
+    write_docs(docs, {"onion.txt": ONION_STORAGE}, [source("onion.txt", "Onion Storage Guide")])
+    with monkeypatch.context() as m:
+        m.setattr(ingest, "CHECKS_VERSION", 1)
+        build_index(docs, index, FakeEmbedder(), log=lambda _m: None)
+
+    def locked(_path):
+        raise PermissionError("file is locked")
+
+    monkeypatch.setattr(ingest, "read_pages", locked)
+    report = build_index(docs, index, FakeEmbedder(), log=lambda _m: None)
+    assert report["skipped"] == [("onion.txt", "unreadable")] and report["flagged"] == [] and report["reused"] == []
 
 
 def test_incremental_rebuild_reuses_unchanged_files(library):

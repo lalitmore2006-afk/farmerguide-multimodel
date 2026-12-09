@@ -20,12 +20,22 @@ from app.ml.knowledge_base.text import chunk_pages, devanagari_ratio, normalize_
 # ─── Settings ────────────────────────────────────────────────────────────────
 
 FORMAT_VERSION = 1
+# Bumped whenever check_text gains a rule: an unchanged file indexed under older checks is re-read and
+# re-checked once (its embeddings are still reused if it passes).
+CHECKS_VERSION = 2
 CHUNK_WORDS = 200
 CHUNK_OVERLAP = 40
 SUPPORTED_EXTENSIONS = {".pdf", ".txt", ".md"}
 LANGUAGES = {"en", "hi", "mr"}
 # Hindi/Marathi files whose letters are less than this share Devanagari are treated as legacy-font garbage.
 MIN_DEVANAGARI_RATIO = 0.5
+# Some malformed PDFs make pypdf return a neighbouring page's text (measured 2026-12-10: the ICAR Kharif
+# Agro-Advisories 2025 PDF repeated 152 of its 306 substantial pages, so half its text was lost and citations were
+# wrong). A file is refused when at least this many substantial pages, and this share of them, repeat the
+# previous page word for word. A substantial page has at least REPEAT_MIN_WORDS words.
+REPEAT_MIN_PAGES = 3
+REPEAT_MAX_SHARE = 0.10
+REPEAT_MIN_WORDS = 30
 # Ingestion limits (a huge or hostile PDF must not exhaust memory or time): larger files are skipped.
 MAX_FILE_BYTES = 50 * 1024 * 1024
 MAX_PDF_PAGES = 1000
@@ -115,6 +125,8 @@ def read_pages(path: Path) -> List[Tuple[Optional[int], str]]:
     parts = raw.split("\f")
     if len(parts) == 1:
         return [(None, normalize_text(raw))]
+    if not parts[-1].strip():
+        parts.pop()  # pdftotext ends every page, the last one included, with a form feed
     return [(i, normalize_text(part)) for i, part in enumerate(parts, start=1)]
 
 
@@ -128,6 +140,13 @@ def check_text(pages: List[Tuple[Optional[int], str]], language: str) -> Optiona
         if ratio < MIN_DEVANAGARI_RATIO:
             return (f"only {ratio:.0%} of its letters are Devanagari: probably a legacy (non-Unicode) font that "
                     "extracts as garbage. Supply Unicode text (.txt) or an OCR'd PDF instead")
+    substantial = [t for _, t in pages if len(t.split()) >= REPEAT_MIN_WORDS]
+    repeats = sum(1 for prev, cur in zip(pages, pages[1:], strict=False)
+                  if len(cur[1].split()) >= REPEAT_MIN_WORDS and cur[1] == prev[1])
+    if repeats >= REPEAT_MIN_PAGES and repeats >= REPEAT_MAX_SHARE * len(substantial):
+        return (f"{repeats} of {len(substantial)} pages repeat the previous page's text: the PDF's page structure "
+                "is read incorrectly, so text would be lost and page citations would be wrong. Convert it to text "
+                "with page breaks (e.g. pdftotext -enc UTF-8 file.pdf file.txt) and list the .txt instead")
     return None
 
 
@@ -193,6 +212,7 @@ def build_index(
     reusable = (old_emb is not None and old_manifest.get("model") == embedder.name
                 and old_manifest.get("params") == params)
     old_docs = old_manifest.get("documents", {}) if reusable else {}
+    recheck = old_manifest.get("checks_version") != CHECKS_VERSION
     old_rows: Dict[str, List[int]] = {}
     if reusable:
         for i, c in enumerate(old_chunks):
@@ -221,13 +241,32 @@ def build_index(
 
         prev = old_docs.get(name)
         if prev and prev.get("sha256") == digest and name in old_rows:
+            page_count = prev.get("pages")
+            if recheck:
+                # Same handling as a first read below; reusing the rows unchecked would record them as checked.
+                try:
+                    pages = read_pages(path)
+                except DocumentTooLarge as ex:
+                    warn(f"{name}: {ex}; skipped.")
+                    report["skipped"].append((name, "too large"))
+                    continue
+                except Exception as ex:  # noqa: BLE001 — a corrupt PDF must not stop the other files
+                    warn(f"{name}: could not be read ({type(ex).__name__}: {ex}); skipped.")
+                    report["skipped"].append((name, "unreadable"))
+                    continue
+                problem = check_text(pages, meta["language"])
+                if problem:
+                    warn(f"{name}: {problem}; skipped.")
+                    report["flagged"].append((name, problem))
+                    continue
+                page_count = len(pages)
             rows = old_rows[name]
             for i in rows:
                 c = dict(old_chunks[i])
                 c.update({k: meta_fields[k] for k in ("title", "publisher", "language", "url")})
                 chunks.append(c)
             blocks.append(old_emb[rows])
-            documents[name] = {**meta_fields, "sha256": digest, "pages": prev.get("pages"), "chunks": len(rows)}
+            documents[name] = {**meta_fields, "sha256": digest, "pages": page_count, "chunks": len(rows)}
             report["reused"].append(name)
             continue
 
@@ -272,6 +311,7 @@ def build_index(
     index_dir.mkdir(parents=True, exist_ok=True)
     manifest = {
         "format_version": FORMAT_VERSION,
+        "checks_version": CHECKS_VERSION,
         "model": embedder.name,
         "embedding_dim": int(embeddings.shape[1]) if embeddings.ndim == 2 else 0,
         "params": params,

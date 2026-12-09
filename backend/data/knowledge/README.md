@@ -22,6 +22,16 @@ practices, advisories). Only the files listed in `sources.json` are used.
 - PDFs without extractable text (scans need OCR first; OCR is not part of AgriMind).
 - Hindi/Marathi files whose text is mostly not Devanagari: PDFs typeset in legacy fonts (Kruti Dev and
   similar) extract as garbage. Supply a Unicode `.txt` or an OCR'd PDF instead.
+- PDFs whose pages come out repeated (a malformed PDF that the reader misreads; page citations would be
+  wrong). Convert it with poppler's `pdftotext -enc UTF-8 file.pdf file.txt` (Git for Windows includes it),
+  list the `.txt` in `sources.json`, and keep the PDF's `url`: the form-feed page breaks keep the PDF's
+  page numbers.
+
+Also check before adding a document (the build cannot detect these):
+- **Permission.** Record in `licence_note` how the publisher allows this use. Government PDFs are not
+  automatically free to reuse.
+- **Garbled Marathi/Hindi from Word-exported PDFs.** Some Unicode PDFs have a broken font map and extract
+  as plausible-looking but wrong words (e.g. `वपक` for `पिक`). Read a page of extracted text first.
 
 ## Checking retrieval quality
 Write `backend/data/knowledge_eval.jsonl` (about 20 questions with the expected file and page) and run
