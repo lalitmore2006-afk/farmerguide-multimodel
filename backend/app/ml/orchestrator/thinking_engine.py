@@ -30,7 +30,7 @@ from app.ml.orchestrator.grounding import (
     extract_quantities, ungrounded_quantities, ungrounded_chemicals, scrub_tool_names
 )
 from app.ml.crop_recommendation import crop_recommender, calculate_profitability
-from app.ml.treatment_advisor import BANNED_CHEMICALS
+from app.ml.treatment_advisor import BANNED_CHEMICALS, RESTRICTED_USES, find_restricted_uses
 from app.ml.growth_guide.database import CROP_GROWTH_GUIDES
 from app.ml.disease_detection.model import REJECTED_LEAF_LABEL
 from app.ml.soil_advisory import evaluate_soil_health, calculate_fertilizer_advisory
@@ -334,7 +334,19 @@ def _banned_notice(chemicals: List[Dict[str, Any]]) -> str:
             f"Reference: {c.get('notification_ref')}. Safer alternatives on record: {alts}."
         )
     lines.append("")
-    lines.append("Do not buy or spray it. Confirm any alternative on the product label or with your local KVK.")
+    lines.append("Do not buy or use a banned chemical. Where the status says restricted, AgriMind still does not "
+                 "recommend it. Confirm any alternative on the product label or with your local KVK.")
+    return "\n".join(lines)
+
+
+def _restriction_notice(chemicals: List[Dict[str, Any]]) -> str:
+    """Official crop/use restrictions for legal chemicals (RESTRICTED_USES): information, not a ban."""
+    lines = ["---", "**Legal restriction on use (Government of India)**", ""]
+    for c in chemicals:
+        lines.append(f"- **{c.get('chemical')}**: {c.get('restriction')} (Reference: {c.get('notification_ref')}.)")
+    lines.append("")
+    lines.append("This is the official restriction, not a recommendation to use the product. Follow the product "
+                 "label and ask your local KVK or agriculture officer.")
     return "\n".join(lines)
 
 
@@ -915,10 +927,16 @@ class AgriculturalOrchestrator:
         for c in find_banned_chemicals(answer_text, strict_common_words=True):
             found.setdefault(c["key"], c)
 
+        restricted: Dict[str, Dict[str, Any]] = {c["key"]: c for c in find_restricted_uses(user_text)}
+        for c in find_restricted_uses(answer_text):  # before any notice is appended
+            restricted.setdefault(c["key"], c)
+
         covered = set(covered_keys or ())
         needs_notice = [c for key, c in found.items() if key not in covered]
         if needs_notice:
             answer_text = answer_text.rstrip() + "\n\n" + _banned_notice(needs_notice)
+        if restricted:
+            answer_text = answer_text.rstrip() + "\n\n" + _restriction_notice(list(restricted.values()))
 
         names = ", ".join(c["chemical"] for c in found.values())
         if not found:
@@ -929,6 +947,11 @@ class AgriculturalOrchestrator:
                       f"{', '.join(c['chemical'] for c in needs_notice)}.")
         else:
             detail = f"Found {names}; the answer is AgriMind's own banned-chemical record for it."
+        if restricted:
+            detail += (f" Added the official use restriction for "
+                       f"{', '.join(c['chemical'] for c in restricted.values())}.")
+        else:
+            detail += f" No chemical with a recorded use restriction ({len(RESTRICTED_USES)} checked)."
         thought = {
             "stage": "Banned-chemical guardrail",
             "icon": "🛡️",

@@ -25,6 +25,10 @@ FORMAT_VERSION = 1
 CHECKS_VERSION = 2
 CHUNK_WORDS = 200
 CHUNK_OVERLAP = 40
+# Pages with fewer words give no passage: they are running headers, page numbers or figure captions (measured
+# 2026-12-10: 59 such passages in 14 government documents, ~300 header-only scanned pages in ICAR Rabi 2021-22),
+# which carry no advice but could still be retrieved and cited.
+MIN_PAGE_WORDS = 15
 SUPPORTED_EXTENSIONS = {".pdf", ".txt", ".md"}
 LANGUAGES = {"en", "hi", "mr"}
 # Hindi/Marathi files whose letters are less than this share Devanagari are treated as legacy-font garbage.
@@ -183,6 +187,7 @@ def build_index(
     chunk_words: int = CHUNK_WORDS,
     overlap: int = CHUNK_OVERLAP,
     log: Callable[[str], None] = print,
+    min_page_words: int = MIN_PAGE_WORDS,
 ) -> Dict[str, Any]:
     """Build or incrementally update the index. Returns a report:
     {documents, chunks, indexed: [files], reused: [files], skipped: [(file, reason)], flagged: [(file, reason)]}."""
@@ -207,7 +212,8 @@ def build_index(
                 warn(f"{path.name} has no entry in sources.json; skipped (add title, publisher and language).")
                 report["skipped"].append((path.name, "no sources.json entry"))
 
-    params = {"chunk_words": chunk_words, "chunk_overlap": overlap}
+    # Any change here changes which passages a file gives, so an index built with other params is re-embedded.
+    params = {"chunk_words": chunk_words, "chunk_overlap": overlap, "min_page_words": min_page_words}
     old_manifest, old_chunks, old_emb = _read_existing(index_dir)
     reusable = (old_emb is not None and old_manifest.get("model") == embedder.name
                 and old_manifest.get("params") == params)
@@ -285,7 +291,7 @@ def build_index(
             warn(f"{name}: {problem}; skipped.")
             report["flagged"].append((name, problem))
             continue
-        doc_chunks = chunk_pages(pages, chunk_words, overlap)
+        doc_chunks = chunk_pages(pages, chunk_words, overlap, min_page_words)
         if not doc_chunks:
             warn(f"{name}: no text chunks; skipped.")
             report["skipped"].append((name, "empty"))

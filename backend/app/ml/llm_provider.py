@@ -53,6 +53,9 @@ FREE_PROVIDERS = frozenset({"groq", "gemini"})
 # ─── Rate-Limit Cooldown ─────────────────────────────────────────────────────
 COOLDOWN_DEFAULT_SECONDS = 60.0  # HTTP 429 without a retry delay
 COOLDOWN_MAX_SECONDS = 3600.0    # cap for any delay; also used for an exhausted per-day quota
+# Clock for rate-limit cooldowns (a module attribute so tests can control time without patching the
+# process-wide time.monotonic).
+_cooldown_clock = time.monotonic
 _COOLDOWN_LOCK = threading.Lock()  # guards every provider's _cooldown_until (requests run in threads)
 _DAILY_QUOTA = re.compile(r"per[\s_-]?day|perday|\b(?:rpd|tpd)\b|daily", re.IGNORECASE)
 _RETRY_IN_TEXT = re.compile(r"(?:retry|try again) in ([0-9][0-9hms.]*)", re.IGNORECASE)
@@ -364,7 +367,7 @@ class BaseLLMProvider:
     model: str = "default"
     api_key: str = ""
     key_setting: str = "API key"     # the environment variable that holds the key (for error messages)
-    _cooldown_until: float = 0.0     # time.monotonic() value; set per instance by start_cooldown()
+    _cooldown_until: float = 0.0     # _cooldown_clock() value; set per instance by start_cooldown()
 
     def key_state(self) -> str:
         """'ok', 'missing' (empty) or 'placeholder' (a template value such as 'your_api_key_here')."""
@@ -380,14 +383,14 @@ class BaseLLMProvider:
         """Seconds left before this provider may be called again after a rate limit (0.0 when available)."""
         with _COOLDOWN_LOCK:
             until = self._cooldown_until
-        return max(0.0, until - time.monotonic())
+        return max(0.0, until - _cooldown_clock())
 
     def start_cooldown(self, seconds: float) -> float:
         """Skip this provider for `seconds` (clamped to 1 s .. COOLDOWN_MAX_SECONDS); a later end already set
         by a concurrent request is kept. Returns the seconds remaining."""
         seconds = min(max(float(seconds), 1.0), COOLDOWN_MAX_SECONDS)
         with _COOLDOWN_LOCK:
-            now = time.monotonic()
+            now = _cooldown_clock()
             self._cooldown_until = max(self._cooldown_until, now + seconds)
             return self._cooldown_until - now
 

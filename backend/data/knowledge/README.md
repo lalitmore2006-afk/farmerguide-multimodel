@@ -26,6 +26,12 @@ practices, advisories). Only the files listed in `sources.json` are used.
   wrong). Convert it with poppler's `pdftotext -enc UTF-8 file.pdf file.txt` (Git for Windows includes it),
   list the `.txt` in `sources.json`, and keep the PDF's `url`: the form-feed page breaks keep the PDF's
   page numbers.
+- Pages with fewer than 15 words (running headers, page numbers, captions, scanned pages that only carry a
+  text header) give no passage; the rest of the file is indexed.
+
+Old documents may recommend chemicals that have since been banned. AgriMind's answers name them with the
+official status from the DPPQ&S list (see `app/ml/treatment_advisor/database.py`), so a document's age does
+not reach the farmer unwarned; still prefer the newest edition of a document.
 
 Also check before adding a document (the build cannot detect these):
 - **Permission.** Record in `licence_note` how the publisher allows this use. Government PDFs are not

@@ -34,7 +34,7 @@ import pytest
 import testing_env  # noqa: F401  (must precede app imports: throwaway DB, no LLM keys, empty library)
 from app.ml.knowledge_base import LIBRARY_LABEL
 from app.ml.knowledge_base.embedder import weights_present, E5Embedder
-from app.ml.knowledge_base.ingest import build_index, check_text, read_pages
+from app.ml.knowledge_base.ingest import MIN_PAGE_WORDS, build_index, check_text, read_pages
 from app.ml.knowledge_base.retriever import KnowledgeBase
 from app.ml.knowledge_base.text import chunk_pages, chunk_words, normalize_text, tokenize
 from app.ml.llm_provider import OpenAIProvider, GeminiProvider
@@ -190,6 +190,10 @@ def test_chunks_keep_page_numbers_from_txt_page_breaks_and_pdf(tmp_path):
     txt.write_text("only page words here\f", encoding="utf-8")  # a one-page pdftotext file keeps "p. 1"
     assert read_pages(txt) == [(1, "only page words here")]
 
+    # A page under the minimum length (running header, page number, caption) gives no passage.
+    header_only = [(1, "ICAR RABI AgRo-AdvIsoRy foR fARmeRs 17"), (2, " ".join(["word"] * MIN_PAGE_WORDS))]
+    assert [c["page"] for c in chunk_pages(header_only, 200, 40, MIN_PAGE_WORDS)] == [2]
+
     pdf = tmp_path / "two_pages.pdf"
     pdf.write_bytes(make_pdf(["Yellow rust appears as stripes on wheat leaves.", "Store onions in ventilated sheds."]))
     pdf_pages = read_pages(pdf)
@@ -203,7 +207,8 @@ def test_build_writes_index_with_provenance(library):
     kb, report, _docs, index, _emb = library
     assert sorted(report["indexed"]) == ["gehu.txt", "onion.txt", "wheat_rust.txt"]
     manifest = json.loads((index / "manifest.json").read_text(encoding="utf-8"))
-    assert manifest["model"] == FAKE_MODEL and manifest["params"] == {"chunk_words": 200, "chunk_overlap": 40}
+    assert manifest["model"] == FAKE_MODEL and manifest["params"] == {"chunk_words": 200, "chunk_overlap": 40,
+                                                                      "min_page_words": MIN_PAGE_WORDS}
     assert set(manifest["documents"]) == {"gehu.txt", "onion.txt", "wheat_rust.txt"}
     assert all(len(d["sha256"]) == 64 for d in manifest["documents"].values())
     emb = np.load(index / "embeddings.npy")
@@ -600,7 +605,7 @@ def test_excerpt_path_has_no_capabilities_thought(library, tmp_path):
 def test_markdown_in_documents_and_sources_is_escaped(tmp_path):
     docs = tmp_path / "docs"
     hostile = ("# Heading [click me](https://evil.example) ![img](https://evil.example/x.png) **bold** `code` "
-               "onion bulbs storage ventilated onion")
+               "onion bulbs storage ventilated onion kept dry in shade")
     write_docs(docs, {"onion.txt": hostile},
                [source("onion.txt", "> Quote [link](https://evil.example)", publisher="*Pub* _x_")])
     embedder = FakeEmbedder()

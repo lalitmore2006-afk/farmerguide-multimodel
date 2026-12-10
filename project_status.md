@@ -665,3 +665,34 @@ The user supplied 16 candidate government PDFs (a 23-item download kit in their 
   - Hindi/Marathi questions retrieve well only through the agent's English query; the no-LLM excerpt path mostly shows nothing for them.
   - No OCR.
   - The threshold margin is thin (0.837 vs 0.84). Re-tune with `eval_knowledge_base.py` when real documents are added.
+
+### 2026-12-10 — Pending documents indexed at the owner's decision; banned list rebuilt from the official list (branch `rag-library-and-pesticide-list`)
+The user said: "do the thing where no need for waiting for anyone permission, so do in that way, also the accuracy must not be harmed". Read as the owner's decision to index the 14 permission-pending documents now, for **private, non-commercial project use**; the legal responsibility is theirs. Each `licence_note` records that permission is not yet granted and that the documents must be removed before any public or commercial deployment unless it is. The permission emails in the download kit should still be sent.
+- **Banned and restricted chemicals, rebuilt from the official source first** (old documents recommend chemicals banned since): the DPPQ&S "List of pesticides which are banned, refused registration and restricted in use", updated **31.10.2026** (ppqs.gov.in).
+  - The 10 curated entries were corrected. Carbofuran, chlorpyrifos and monocrotophos are *restricted*, not banned, on the official list; AgriMind still does not recommend them. Endosulfan cites the Supreme Court order. **Paraquat dichloride was banned by S.O. 5234(E) on 22.09.2026.**
+  - `BANNED_CHEMICALS` now has 81 entries: all 49 banned (paraquat's two salts are one entry), nicotine sulphate (export only), 8 withdrawn, 18 refused registration, DDT, fenitrothion and the 3 restricted. Added entries record only the list's status and S.O. number. Selected old trade names (Sevin, Temik, Dimecron, …) and Hindi/Marathi spellings are included.
+  - New `RESTRICTED_USES` for legal chemicals with crop/use restrictions (mancozeb, malathion, dimethoate, quinalphos, …, 10 in all). The chat guardrail adds a "Legal restriction on use (Government of India)" block with the official wording, stated as information, not as a recommendation.
+  - Matcher: a name found only inside a longer name of another entry is dropped by masking ("methyl parathion" is not also ethyl parathion), and separate mentions are all reported. Markdown emphasis is removed before matching. The safety check's partial-name fallback is prefix-only on single-word keys: "copper" and "calcium" are not flagged, and neither is meptyldinocap (Karathane Gold); "Karathane" is no longer a dinocap trade name.
+  - Fixed flaky tests: the two provider-cooldown tests used a 1 s real-clock window and failed on a slow machine (pre-existing, reproduced on the committed code). They now use a `_cooldown_clock` seam with a fake clock.
+- **Library:** the 12 PDFs plus ICAR Kharif 2025 and ICAR Rabi 2021-22 as `pdftotext` `.txt`. Rabi is now included: the text is 0.7 MB, but about 300 of its pages are scans that carry only the running header. **15 documents, 5,051 passages**, nothing skipped or flagged. The full re-embed took 15 minutes on CPU (log file timestamps).
+  - New `MIN_PAGE_WORDS = 15`: shorter pages give no passage. It removes 59 junk passages (page numbers, captions, headers) from the earlier documents and about 300 from Rabi. It is part of the manifest params, so changing it re-embeds everything.
+  - Titles come from the documents themselves, with the year where it is known. The sugarcane bulletin is credited to ICAR-AICRP (Sugarcane), hosted on the NITI for States portal.
+- **Retrieval evaluation** (`backend/data/knowledge_eval.jsonl`, 38 questions, now in the repository; 8 new questions on the newly added documents with verified pages):
+  - English **19/19**; agent-style (English plus the farmer's term) **8/8**.
+  - Raw Hindi 2/6 and raw Marathi 0/5 before the threshold, and nothing above it.
+  - Relevant English and agent-style questions score **0.856+**.
+  - 32 off-topic probes (EN/HI/MR) scored up to **0.858**. Near-topic household questions (cockroaches, cleaning a water tank, tea, a money plant, biryani) scored 0.842–0.858: a larger library raises the best off-topic score.
+  - **`RAG_MIN_SCORE` raised to 0.85**: off-topic leaks fell from 5 to 2 of 32, and no relevant English or agent-style question was lost.
+- **Chemical mentions in the library:** banned or restricted-status names appear in 11 of the 15 documents, e.g. chlorpyrifos 63 and monocrotophos 13 passages in ICAR Kharif 2025, chlorpyrifos 41 in ICAR Rabi, and paraquat 19 in DAESI. NIPHM soybean reprints the banned list itself. The guardrail adds the official status to any answer that names one.
+- **Verification:**
+  - Full pytest suite: **438 passed**. New `test_pesticide_regulation.py`: 11 tests.
+  - `test_step0`–`4`: OK. `ruff` and ESLint: clean. `import app.main`: OK.
+  - Live-index chat integration (real e5 model, mocked LLM, keys blank): **10/10**.
+  - `agrimind.db` hash unchanged (`2e5450d97873`).
+  - `code-reviewer`: approve with fixes. `security-reviewer`: no Critical or High finding. All their findings were fixed except two Lows, listed below.
+- **Limits / next:**
+  - The threshold separates poorly: 2 of 32 near-topic household probes still pass. The agent's LLM judges relevance, and the no-LLM path labels excerpts with their source.
+  - Raw Hindi/Marathi questions without an LLM get no excerpts.
+  - No OCR, so Rabi's scanned pages are missing.
+  - The matcher is a deny-list. It does not catch letter-spaced names ("P h o r a t e") or Cyrillic look-alikes. A long message that repeats "radar" costs quadratic CPU (bounded by the 4,000-character cap).
+  - Re-check the PPQS list when a new edition appears.

@@ -7,7 +7,8 @@ surface flags the same names.
 
 How a name is matched:
 - Text and terms are folded the same way: Unicode NFKC, invisible format characters removed
-  (zero-width space and joiners, soft hyphen, BOM), casefold, "ph" -> "f" (so Chlorpyriphos and
+  (zero-width space and joiners, soft hyphen, BOM), Markdown emphasis (* _ ~ `) removed, casefold,
+  "ph" -> "f" (so Chlorpyriphos and
   Endosulphan match), and a light Devanagari fold (nukta dropped, long i/u -> short, candra o/e ->
   o/e, chandrabindu -> anusvara).
 - Terms come from each entry's key, trade names, the brand word of multi-word trade names
@@ -33,7 +34,7 @@ import re
 import unicodedata
 from typing import Any, Dict, List, NamedTuple, Set, Tuple
 
-from app.ml.treatment_advisor.database import BANNED_CHEMICALS
+from app.ml.treatment_advisor.database import BANNED_CHEMICALS, RESTRICTED_USES
 
 # ─── Text Folding ────────────────────────────────────────────────────────────
 
@@ -57,8 +58,12 @@ def normalize_visible(text: Any) -> str:
     return "".join(ch for ch in normalized if unicodedata.category(ch) != "Cf")
 
 
+_MARKDOWN_EMPHASIS = str.maketrans("", "", "*_~`")
+
+
 def _fold_visible(visible: str) -> str:
-    folded = visible.casefold().replace("ph", "f").translate(_DEVANAGARI_FOLD)
+    # Markdown emphasis is removed first, so "**Pho**rate" is read as "Phorate".
+    folded = visible.translate(_MARKDOWN_EMPHASIS).casefold().replace("ph", "f").translate(_DEVANAGARI_FOLD)
     return " ".join(folded.split())
 
 
@@ -107,16 +112,16 @@ _MIN_COMPACT_LEN = 8
 
 
 class _Term(NamedTuple):
-    key: str        # BANNED_CHEMICALS key
+    key: str        # BANNED_CHEMICALS (or RESTRICTED_USES) key
     shown: str      # the recorded name, lowercased: reported as matched_term
     folded: str
     compact: str    # "" when the folded term is shorter than _MIN_COMPACT_LEN or is a common word
     kind: str       # "latin" | "devanagari" | "common"
 
 
-def _build_terms() -> List[_Term]:
+def _build_terms(table: Dict[str, Dict[str, Any]]) -> List[_Term]:
     terms: List[_Term] = []
-    for key, info in BANNED_CHEMICALS.items():
+    for key, info in table.items():
         trade_names = [str(n) for n in info.get("trade_names", []) or []]
         names = [key] + trade_names + [str(a) for a in info.get("aliases", []) or []]
         for trade in trade_names:  # "Furadan 3G" -> also "furadan"
@@ -146,7 +151,8 @@ def _build_terms() -> List[_Term]:
     return terms
 
 
-_TERMS: List[_Term] = _build_terms()
+_TERMS: List[_Term] = _build_terms(BANNED_CHEMICALS)
+_RESTRICTED_TERMS: List[_Term] = _build_terms(RESTRICTED_USES)
 
 
 # ─── Pesticide Context (common-word trade names only) ────────────────────────
@@ -257,21 +263,63 @@ def find_banned_chemicals(
     assume_pesticide_context=True (the text is itself a chemical name, e.g. a safety-check argument):
     common-word trade names need no pesticide words around them.
     """
+    found = _find_terms(_TERMS, text, strict_common_words, assume_pesticide_context)
+    return [_entry(key, shown) for key, shown in found.items()]
+
+
+def _term_hit(term: _Term, visible: str, folded: str, compact: str, strict: bool, assume_context: bool) -> bool:
+    if term.kind == "common":
+        return _common_word_named(term, visible, strict, assume_context)
+    return _found_in_folded(term, folded) or bool(term.compact and term.compact in compact)
+
+
+def _find_terms(terms: List[_Term], text: Any, strict: bool, assume_context: bool) -> Dict[str, str]:
+    """{key: matched term} for the terms named in `text`. An entry found only inside a longer name of another
+    entry is dropped: "methyl parathion" names Methyl Parathion, not also Ethyl Parathion; but "ethyl parathion
+    or methyl parathion" names both."""
     if not text:
-        return []
+        return {}
     visible = normalize_visible(text)
     folded = _fold_visible(visible)
     if not folded:
-        return []
+        return {}
     compact = _compact(folded)
     found: Dict[str, str] = {}
-    for term in _TERMS:
-        if term.key in found:
-            continue
-        if term.kind == "common":
-            hit = _common_word_named(term, visible, strict_common_words, assume_pesticide_context)
-        else:
-            hit = _found_in_folded(term, folded) or bool(term.compact and term.compact in compact)
-        if hit:
+    for term in terms:
+        if term.key not in found and _term_hit(term, visible, folded, compact, strict, assume_context):
             found[term.key] = term.shown
-    return [_entry(key, shown) for key, shown in found.items()]
+    if len(found) < 2:
+        return found
+
+    present = [t for t in terms if t.key in found and t.kind != "common"
+               and (t.folded in folded or (t.compact and t.compact in compact))]
+    kept: Dict[str, str] = {}
+    for key, shown in found.items():
+        own = [t for t in terms if t.key == key]
+        # Longer names of other found entries that contain one of this entry's names.
+        longer = [t for t in present if t.key != key and any(
+            len(t.folded) > len(o.folded) and _compact(o.folded) in _compact(t.folded) for o in own)]
+        if not longer:
+            kept[key] = shown
+            continue
+        # Blank out the longer names in any spacing or hyphenation, then look for this entry again.
+        masked = folded
+        for t in sorted(longer, key=lambda t: -len(t.folded)):
+            masked = re.sub(r"\W*".join(re.escape(ch) for ch in _compact(t.folded)), " ", masked)
+        masked_compact = _compact(masked)
+        if any(_term_hit(o, visible, masked, masked_compact, strict, assume_context) for o in own):
+            kept[key] = shown
+    return kept
+
+
+def find_restricted_uses(text: Any) -> List[Dict[str, Any]]:
+    """Every RESTRICTED_USES entry (legal, but banned on certain crops or uses) named in `text`, in list
+    order, with the official restriction. These are not banned chemicals: callers add the restriction as
+    information and never tell the farmer not to use the product at all."""
+    found = _find_terms(_RESTRICTED_TERMS, text, strict=True, assume_context=True)
+    out = []
+    for key, shown in found.items():
+        info = RESTRICTED_USES.get(key, {})
+        out.append({"key": key, "chemical": info.get("chemical") or key.title(), "matched_term": shown,
+                    "restriction": info.get("restriction", ""), "notification_ref": info.get("notification_ref", "")})
+    return out

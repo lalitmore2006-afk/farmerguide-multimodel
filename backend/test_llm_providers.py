@@ -36,6 +36,20 @@ from app.ml.llm_provider import GeminiProvider, GroqProvider, LLMService, OpenAI
 from app.ml.orchestrator import thinking_engine as te
 from app.ml.orchestrator.agent_tools import TOOL_LABELS
 
+
+class FakeClock:
+    """Stands in for llm_provider._cooldown_clock: time moves only when a test calls advance()."""
+
+    def __init__(self, start: float = 1000.0):
+        self.now = start
+
+    def __call__(self) -> float:
+        return self.now
+
+    def advance(self, seconds: float) -> None:
+        self.now += seconds
+
+
 # ─── Constants & Helpers ─────────────────────────────────────────────────────
 
 GROQ_KEY = "gsk_TESTfakeGroqKey0123456789abcdefGHIJKLMNOPqrstuvw01"
@@ -324,21 +338,23 @@ def test_groq_429_skips_groq_for_the_retry_after_delay_and_gemini_answers():
             "message": "Rate limit reached on tokens per minute (TPM). Please try again in 17.5s.",
             "type": "tokens", "code": "rate_limit_exceeded"}}, headers={"retry-after": "40"})
 
-    with patch("app.ml.llm_provider.time.sleep") as sleep:
+    clock = FakeClock()  # cooldowns on a controlled clock: a slow machine must not shorten them
+    with patch("app.ml.llm_provider.time.sleep") as sleep, patch("app.ml.llm_provider._cooldown_clock", clock):
         http, (first, second) = run_chat(LLMService(providers=[groq, gemini]), handler,
                                          "How much urea for 2 acres of wheat?", "And for 4 acres of wheat?")
+        remaining = groq.cooldown_remaining()
 
     assert len([r for r in http.requests if not is_gemini(r)]) == 1  # one 429, no retry, then skipped
     sleep.assert_not_called()
     assert first["response_text"] == second["response_text"] == "Gemini answered."
-    assert 38.0 < groq.cooldown_remaining() <= 40.0  # the retry-after header, not the 17.5 s in the text
+    assert remaining == 40.0  # the retry-after header, not the 17.5 s in the text
     failure = " ".join(thought_details(first, "LLM call 1 (Groq)"))
     assert "Groq HTTP 429" in failure and "(rate limit; skipped for ≈" in failure
     assert not thought_details(first, "LLM provider skipped")
     skipped = thought_details(second, "LLM provider skipped")
     assert len(skipped) == 1
     match = re.fullmatch(r"Groq skipped — free quota cooling down \(≈(\d+) s\)\.", skipped[0])
-    assert match and 38 <= int(match.group(1)) <= 40, skipped[0]
+    assert match and int(match.group(1)) == 40, skipped[0]
     for out in (first, second):
         assert out["models_used"][-1] == f"LLM (Gemini: {GEMINI_MODEL})"
         assert not any("OpenAI" in m for m in out["models_used"])
@@ -355,17 +371,18 @@ def test_provider_is_used_again_once_its_cooldown_ends():
     def handler(request, n):
         return gemini_text("Gemini answered.") if is_gemini(request) else next(groq_replies)
 
-    with patch("app.ml.llm_provider.time.sleep") as sleep:
+    clock = FakeClock()  # a controlled clock: the run's own duration must not end the 1-second cooldown
+    with patch("app.ml.llm_provider.time.sleep") as sleep, patch("app.ml.llm_provider._cooldown_clock", clock):
         http, (first,) = run_chat(service, handler, "How do I grow onion?")
-    sleep.assert_called_once_with(1.0)
-    assert first["response_text"] == "Gemini answered."
-    assert [p.name for p in service.providers_in_order()] == ["gemini"]
-    assert [p.name for p, _ in service.cooling_down()] == ["groq"]
+        sleep.assert_called_once_with(1.0)
+        assert first["response_text"] == "Gemini answered."
+        assert [p.name for p in service.providers_in_order()] == ["gemini"]
+        assert [p.name for p, _ in service.cooling_down()] == ["groq"]
 
-    time.sleep(1.1)  # real clock: the 1-second cooldown (retry-after: 1) runs out
-    assert [p.name for p in service.providers_in_order()] == ["groq", "gemini"]
-    assert service.cooling_down() == []
-    http, (second,) = run_chat(service, handler, "How do I grow onion?")
+        clock.advance(1.1)  # the 1-second cooldown (retry-after: 1) runs out
+        assert [p.name for p in service.providers_in_order()] == ["groq", "gemini"]
+        assert service.cooling_down() == []
+        http, (second,) = run_chat(service, handler, "How do I grow onion?")
     assert second["response_text"] == "Groq is back."
     assert second["models_used"][-1] == f"LLM (Groq: {GROQ_MODEL})"
     assert not thought_details(second, "LLM provider skipped")

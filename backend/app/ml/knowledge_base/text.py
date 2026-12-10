@@ -91,12 +91,15 @@ def chunk_words(words: List[str], size: int, overlap: int) -> List[List[str]]:
 
 
 def chunk_pages(
-    pages: Iterable[Tuple[Optional[int], str]], size: int, overlap: int
+    pages: Iterable[Tuple[Optional[int], str]], size: int, overlap: int, min_words: int = 0
 ) -> List[Dict[str, object]]:
-    """[(page, text)] -> [{page, text}] chunks. A chunk never spans two pages, so its page citation is exact."""
+    """[(page, text)] -> [{page, text}] chunks. A chunk never spans two pages, so its page citation is exact.
+    Pages with fewer than `min_words` words give no chunk."""
     out: List[Dict[str, object]] = []
     for page, text in pages:
         words = normalize_text(text).split()
+        if len(words) < min_words:
+            continue
         for window in chunk_words(words, size, overlap):
             out.append({"page": page, "text": " ".join(window)})
     return out

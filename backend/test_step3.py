@@ -44,7 +44,7 @@ def run_step3_tests():
     assert banned_check.status_code == 200
     data = banned_check.json()
     assert data["is_banned"] is True
-    assert "Strictly Banned" in data["status"]
+    assert data["status"] == "Banned for manufacture, import and use in India"
     assert "warning_message" in data
     print(f"✅ 3. Banned chemical check passed (Flagged: {data['chemical']} as {data['status']}).")
 

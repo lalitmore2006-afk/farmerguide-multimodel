@@ -77,8 +77,14 @@ class TreatmentAdvisor:
         chem_clean = chemical_name.lower().strip()
 
         matches = find_banned_chemicals(chemical_name, assume_pesticide_context=True)
+        # Fallback for a partly typed name ("monocroto"): a prefix of a single-word key, at least 5 letters, so a
+        # generic word ("copper", "calcium") never matches a multi-word entry ("copper acetoarsenite"). A key inside
+        # a longer word is not a match ("meptyldinocap" is a registered fungicide, not dinocap); the matcher above
+        # already finds whole names.
         banned_key = matches[0]["key"] if matches else next(
-            (key for key in self.banned if key in chem_clean or chem_clean in key), None
+            (key for key in self.banned
+             if " " not in key and len(chem_clean) >= 5 and key.startswith(chem_clean)),
+            None,
         )
         if banned_key is not None:
             info = self.banned[banned_key]

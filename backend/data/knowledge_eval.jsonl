@@ -1,0 +1,38 @@
+{"question": "What soil and pH range is ideal for onion?", "expected_file": "nhb_onion_soil_climate.pdf", "expected_page": 1, "language": "en", "topic": "soil"}
+{"question": "What temperature does onion need for bulb development?", "expected_file": "nhb_onion_soil_climate.pdf", "expected_page": 1, "language": "en", "topic": "climate"}
+{"question": "How to manage tomato fruit borer Helicoverpa?", "expected_file": "niphm_tomato_ipm.pdf", "language": "en", "topic": "pest"}
+{"question": "How to control bacterial blight in pomegranate?", "expected_file": "niphm_pomegranate_ipm.pdf", "language": "en", "topic": "disease"}
+{"question": "How to manage downy mildew in grapes?", "expected_file": "niphm_grapes_ipm.pdf", "language": "en", "topic": "disease"}
+{"question": "How to manage girdle beetle and stem fly in soybean?", "expected_file": "niphm_soybean_ipm.pdf", "language": "en", "topic": "pest"}
+{"question": "How is jeevamrut prepared in natural farming?", "expected_file": "niti_natural_farming_2026.pdf", "language": "en", "topic": "practice"}
+{"question": "How often should sugarcane be irrigated?", "expected_file": "niti_sugarcane_india.pdf", "language": "en", "topic": "irrigation"}
+{"question": "How should a soil sample be collected from a field for testing?", "expected_file": "soil_health_teacher_manual.pdf", "language": "en", "topic": "soil"}
+{"question": "Contingency plan for delayed monsoon in Akola district for cotton and soybean", "expected_file": "icar_crida_akola.pdf", "language": "en", "topic": "maharashtra"}
+{"question": "Contingency measures for onion in Nashik district during drought", "expected_file": "icar_crida_nashik.pdf", "language": "en", "topic": "maharashtra"}
+{"question": "प्याज के लिए कौन सी मिट्टी और pH सबसे अच्छी है?", "expected_file": "nhb_onion_soil_climate.pdf", "expected_page": 1, "language": "hi", "topic": "soil"}
+{"question": "टमाटर में फल छेदक कीट का नियंत्रण कैसे करें?", "expected_file": "niphm_tomato_ipm.pdf", "language": "hi", "topic": "pest"}
+{"question": "जीवामृत कैसे बनाया जाता है?", "expected_file": "niti_natural_farming_2026.pdf", "language": "hi", "topic": "practice"}
+{"question": "खेत से मिट्टी का नमूना कैसे लें?", "expected_file": "soil_health_teacher_manual.pdf", "language": "hi", "topic": "soil"}
+{"question": "अनार में बैक्टीरियल ब्लाइट (तेलिया रोग) का नियंत्रण कैसे करें?", "expected_file": "niphm_pomegranate_ipm.pdf", "language": "hi", "topic": "disease"}
+{"question": "गन्ने में सिंचाई कितने दिन के अंतर पर करें?", "expected_file": "niti_sugarcane_india.pdf", "language": "hi", "topic": "irrigation"}
+{"question": "कांद्यासाठी कोणती जमीन आणि सामू योग्य आहे?", "expected_file": "nhb_onion_soil_climate.pdf", "expected_page": 1, "language": "mr", "topic": "soil"}
+{"question": "डाळिंबावरील तेलकट डाग रोगाचे नियंत्रण कसे करावे?", "expected_file": "niphm_pomegranate_ipm.pdf", "language": "mr", "topic": "disease"}
+{"question": "सोयाबीनवरील खोडमाशी आणि चक्रीभुंगा नियंत्रण", "expected_file": "niphm_soybean_ipm.pdf", "language": "mr", "topic": "pest"}
+{"question": "द्राक्षावरील केवडा (डाऊनी मिल्ड्यू) रोगाचे नियंत्रण", "expected_file": "niphm_grapes_ipm.pdf", "language": "mr", "topic": "disease"}
+{"question": "जीवामृत कसे तयार करावे?", "expected_file": "niti_natural_farming_2026.pdf", "language": "mr", "topic": "practice"}
+{"question": "suitable soil and pH for onion प्याज मिट्टी", "expected_file": "nhb_onion_soil_climate.pdf", "language": "hi-agent"}
+{"question": "how to prepare jeevamrut जीवामृत", "expected_file": "niti_natural_farming_2026.pdf", "language": "hi-agent"}
+{"question": "pomegranate bacterial blight control अनार तेलिया रोग", "expected_file": "niphm_pomegranate_ipm.pdf", "language": "hi-agent"}
+{"question": "sugarcane irrigation interval गन्ने में सिंचाई", "expected_file": "niti_sugarcane_india.pdf", "language": "hi-agent"}
+{"question": "suitable soil and pH for onion कांदा जमीन", "expected_file": "nhb_onion_soil_climate.pdf", "language": "mr-agent"}
+{"question": "pomegranate oily spot bacterial blight control तेलकट डाग", "expected_file": "niphm_pomegranate_ipm.pdf", "language": "mr-agent"}
+{"question": "grape downy mildew control द्राक्ष केवडा", "expected_file": "niphm_grapes_ipm.pdf", "language": "mr-agent"}
+{"question": "how to prepare jeevamrut जीवामृत", "expected_file": "niti_natural_farming_2026.pdf", "language": "mr-agent"}
+{"question": "Which fungicide spray manages yellow rust and Karnal bunt in wheat?", "expected_file": "icar_rabi_2021_22_en.txt", "expected_page": 26, "language": "en", "topic": "new-documents"}
+{"question": "How much yield loss does mustard aphid cause in rapeseed and mustard?", "expected_file": "icar_rabi_2021_22_en.txt", "expected_page": 157, "language": "en", "topic": "new-documents"}
+{"question": "How do I make brine to preserve surplus rabi vegetables at home?", "expected_file": "icar_rabi_2021_22_en.txt", "expected_page": 266, "language": "en", "topic": "new-documents"}
+{"question": "How much higher yield does direct seeded rice with a seed cum fertilizer drill give compared to transplanting?", "expected_file": "icar_kharif_2025_en.txt", "expected_page": 32, "language": "en", "topic": "new-documents"}
+{"question": "When should sand be applied in maize to manage fall armyworm?", "expected_file": "icar_kharif_2025_en.txt", "expected_page": 49, "language": "en", "topic": "new-documents"}
+{"question": "What are the methods of surface irrigation such as basin and furrow irrigation?", "expected_file": "manage_basic_agriculture.pdf", "expected_page": 21, "language": "en", "topic": "new-documents"}
+{"question": "What are examples of organic manures and how do they improve the soil?", "expected_file": "manage_basic_agriculture.pdf", "expected_page": 58, "language": "en", "topic": "new-documents"}
+{"question": "Which law regulates pesticide quality in India and what happens if a dealer sells misbranded pesticides?", "expected_file": "manage_daesi_study_material.pdf", "expected_page": 293, "language": "en", "topic": "new-documents"}

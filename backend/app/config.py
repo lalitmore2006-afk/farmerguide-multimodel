@@ -129,9 +129,11 @@ KNOWLEDGE_INDEX_DIR = Path(os.getenv("KNOWLEDGE_INDEX_DIR") or (DATA_DIR / "know
 RAG_EMBEDDING_MODEL = (os.getenv("RAG_EMBEDDING_MODEL") or "intfloat/multilingual-e5-small").strip()
 RAG_TOP_K = min(max(int(os.getenv("RAG_TOP_K") or "5"), 1), 10)
 # Passages whose cosine similarity to the question is below this are never returned (E5 cosines are
-# compressed: off-topic questions scored up to 0.837 on a 5,100-passage library, relevant English ones
-# 0.857+; measured 2026-12-10, see project_status.md §10). Re-tune with ml_training/eval_knowledge_base.py.
-RAG_MIN_SCORE = min(max(float(os.getenv("RAG_MIN_SCORE") or "0.84"), 0.0), 1.0)
+# compressed). Measured 2026-12-10 on the 15-document, 5,051-passage library (project_status.md §10):
+# relevant English and agent-style questions 0.856+, 32 off-topic probes up to 0.858 (2 of them 0.85 or
+# more). The threshold is a filter, not a relevance guarantee. Re-tune with ml_training/eval_knowledge_base.py
+# whenever the library changes: a larger library raises the best off-topic score.
+RAG_MIN_SCORE = min(max(float(os.getenv("RAG_MIN_SCORE") or "0.85"), 0.0), 1.0)
 
 # ─── Upload Limits ────────────────────────────────────────────────────────────
 MAX_UPLOAD_SIZE_MB = 10

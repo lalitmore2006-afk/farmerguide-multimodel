@@ -1493,7 +1493,10 @@ def test_ungrounded_chemical_class_in_a_hindi_answer_is_corrected():
 
     assert len(http.requests) == 3
     assert "triazole" in request_texts(http.requests[2])[-1]
-    assert out["response_text"] == second
+    # the corrected answer, plus the official mancozeb restriction (S.O. 4294(E), 2023) appended by the guardrail
+    assert out["response_text"].startswith(second)
+    assert "Legal restriction on use (Government of India)" in out["response_text"]
+    assert "Mancozeb is banned for use on guava, jowar (sorghum) and tapioca." in out["response_text"]
     assert "chemical names triazole" in thought_details(out, "Grounding check")[0]
 
 
