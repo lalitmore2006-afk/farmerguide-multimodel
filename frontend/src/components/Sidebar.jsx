@@ -4,7 +4,7 @@ import {
   FiHome, FiMessageSquare, FiCamera, 
   FiCompass, FiMapPin, FiTrendingUp, FiCloudRain, FiLayers 
 } from 'react-icons/fi';
-import { RiSeedlingLine, RiMedicineBottleLine } from 'react-icons/ri';
+import { RiSeedlingLine, RiMedicineBottleLine, RiFlaskLine } from 'react-icons/ri';
 
 export const Sidebar = () => {
   const navItems = [
@@ -13,6 +13,7 @@ export const Sidebar = () => {
     { to: '/disease', label: 'Disease Scanner', icon: <FiCamera />, badge: 'Active' },
     { to: '/crop-planner', label: 'Crop Recommendation', icon: <FiCompass />, badge: 'Active' },
     { to: '/treatment', label: 'Pesticide & Treatment', icon: <RiMedicineBottleLine />, badge: 'Active' },
+    { to: '/spray-planner', label: 'Spray Planner & Mix Check', icon: <RiFlaskLine />, badge: 'New' },
     { to: '/growth-guide', label: 'Crop Growth Guide', icon: <RiSeedlingLine />, badge: 'Active' },
     { to: '/soil-advisory', label: 'Soil Health & Fertilizer', icon: <FiLayers />, badge: 'Active' },
     { to: '/weather', label: 'Weather & Irrigation', icon: <FiCloudRain />, badge: 'Live' },

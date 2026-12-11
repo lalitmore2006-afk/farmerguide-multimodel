@@ -18,7 +18,7 @@ paths:
 | chat.py | `/chat` | all | GET/POST sessions, GET `sessions/{id}/messages`, POST message, DELETE session |
 | disease.py | `/disease` | all | POST detect (multipart, rate limited, `farm_id` must be the caller's), GET history, POST `/{scan_id}/feedback`, GET `/images/{uuid}.{ext}` (owner only), GET classes |
 | crop.py | `/crop` | all | POST recommend, GET `from-farm/{farm_id}`, GET catalog, GET `profitability/{crop_key}` |
-| treatment.py | `/treatment` | all (router-level) | POST recommend, POST safety-check, GET pesticides / organic / banned-list |
+| treatment.py | `/treatment` | all (router-level) | POST recommend, POST safety-check, GET pesticides / organic / banned-list; GET registered-crops, POST spray-plan (crop, 1–3 problems, area, tank, optional soil type/pH; 404 unknown crop), POST mix-check (2–5 products, optional crop; 422 on fewer than two distinct) — 503 if the CIB&RC data file is missing |
 | growth_guide.py | `/growth-guide` | all (router-level) | POST schedule, GET crops, GET `/{crop_name}` |
 | soil_advisory.py | `/soil` | all (router-level) | POST advisory, GET benchmarks / crops / fertilizers |
 | weather.py | `/weather` | all; rate limited per user | GET `forecast?farm_id=` (defaults to the first farm with a location; 404 no farm, 409 farm has no location, 503 service unavailable or rate limited) |

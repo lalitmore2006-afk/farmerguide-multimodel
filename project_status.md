@@ -696,3 +696,55 @@ The user said: "do the thing where no need for waiting for anyone permission, so
   - No OCR, so Rabi's scanned pages are missing.
   - The matcher is a deny-list. It does not catch letter-spaced names ("P h o r a t e") or Cyrillic look-alikes. A long message that repeats "radar" costs quadratic CPU (bounded by the 4,000-character cap).
   - Re-check the PPQS list when a new edition appears.
+
+### 2026-12-11 — Spray planner and tank-mix check from the official CIB&RC registered uses (branch `spray-planner-mix-check`)
+The user asked for exact pesticide advice for a crop (which products, how much, how many in one tank) and for a reliable answer to "is this OK to mix?".
+- **Data:** the official CIB&RC "Major Uses of Pesticides" lists (insecticides, fungicides and herbicides, **as on 30.09.2026**, ppqs.gov.in) were extracted with `ml_training/build_cibrc_major_uses.py` into `backend/data/cibrc/major_uses.json`.
+  - The extraction uses pdfplumber, a build-time tool only: it is listed in `requirements-dev.txt` and is not a runtime dependency. The PDFs are not committed. The JSON records each file's SHA-256 and the PDF page of every row.
+  - **2,516 crop/pest rows; 1,649 "verified"**, meaning the row's a.i. dose = formulation dose × product strength, within 6 %. Another 46 rows are printed as a % or per-litre spray concentration.
+  - Only verified rows give computed per-acre and per-tank amounts. Every other row (mismatched or unparsed) is shown "as printed — confirm on the label".
+  - Public-health, household and locust sections are excluded.
+  - Spot-checked against the PDF: Acetamiprid 20 % SP, cotton whiteflies, p.3.
+  - Known gaps:
+    - About 290 rows with odd column layouts were skipped.
+    - Uses printed as notes outside the tables (for example chlorpyrifos seed and soil treatment for termites in wheat) are not captured. The mix check therefore says "check the label for this crop" instead of "not registered".
+- **Engine** (`app/ml/treatment_advisor/registry.py`, no DB access, lazy load under a lock):
+  - Crop names in English, Hindi and Marathi, never substituted ("sweet potato" is not potato).
+  - Pest names matched on whole words, with common Hindi/Marathi pest names.
+  - Arithmetic: per acre = per ha × 0.404686. The per-tank amount is calculated at the label's minimum water volume, and the farmer is told to keep the per-acre total when using more water.
+  - Banned actives are never offered. Paraquat is still printed in the 30.09.2026 list but was banned on 22.09.2026.
+- **Tank-mix check:**
+  - Banned → "Do not mix". Restricted (chlorpyrifos, monocrotophos, carbofuran) → "Avoid", worded as restricted, not banned.
+  - The DAESI Table 2 type matrix (p.282).
+  - DAESI's specific combinations:
+    - to avoid (pp.229–231): sulfonylurea + organophosphate, glyphosate + 2,4-D, phorate + diuron, propanil + OP/carbamate, metribuzin + phorate;
+    - documented as compatible: atrazine + 2,4-D or + urea, pendimethalin + chlorpyrifos or + imazethapyr, and others.
+  - Registered ready-mixes containing the same actives are reported.
+  - Legal restrictions from `RESTRICTED_USES` are shown.
+  - Every answer includes the mixing order (pp.229/231/281), the jar test (p.281) and the label-first rules. The answer never says "100 % safe".
+- **Surfaces:**
+  - `GET /treatment/registered-crops`.
+  - `POST /treatment/spray-plan`: crop, 1–3 problems, area, tank size, and optional soil type and pH. pH is rated by the soil engine's ICAR classes, plus the crop's recorded soil preference.
+  - `POST /treatment/mix-check`: 2–5 products and an optional crop.
+  - Agent tools `find_registered_pesticides` and `check_tank_mix`, with matching rules in the system prompt.
+  - The grounding vocabulary now includes every registered active ingredient, so an LLM naming one that no tool returned is caught. Banned ones are left to the banned rule.
+  - Deterministic chat: mix questions and spray questions that name a crop and a pest are routed to the new tools. The answer has a table with per-acre, per-area and per-tank amounts, waiting days and the PDF page, and labels the order as "not a ranking".
+  - New page **Spray Planner & Mix Check** (`/spray-planner`).
+- **Verification:**
+  - Full pytest suite: **473 passed** (new `test_pesticide_registry.py`: 32 tests).
+  - `code-reviewer`: changes required. All 9 findings were fixed, each with a regression test:
+    - rows for herbicide-tolerant varieties (Imazethapyr-HT rice, Imazapic+Imazapyr-HT mustard) no longer match the ordinary crop;
+    - seed-treatment rows, and rows whose water is printed per tree, per plant or per m², or under 100 L/ha, get no per-hectare arithmetic;
+    - directed or inter-row sprays are labelled as such, and the crop text from the list is always shown;
+    - DAESI's documented compatible pairs apply only on the crop DAESI names;
+    - "sweet potato" and "horse gram" are never read as potato or chickpea;
+    - products written without a "%" are recognised;
+    - a pair the DAESI table does not rate defaults to a jar test;
+    - a farm pH outside 3–10 is not pre-filled;
+    - a product the farmer names is not bypassed by the registered list.
+  - `test_step0`–`4`: OK. `ruff` and ESLint: clean. `npm run build`: OK. `import app.main`: OK.
+- **Limits / next:**
+  - Trade names (Coragen, …) are not in the official lists: the farmer, or the LLM, must give the active ingredient. Unknown names get "jar test + read the label".
+  - The DAESI matrix is general guidance, and DAESI contradicts itself on herbicide + fertilizer (table "avoid", text "atrazine + urea in maize"). The documented combination wins for that pair only.
+  - Options are listed with cross-checked doses first, then A–Z. This is not an efficacy ranking.
+  - Rebuild the JSON when CIB&RC publishes a new edition: download the three PDFs and run the build script.

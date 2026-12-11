@@ -24,7 +24,7 @@ from app.ml.orchestrator.agent_tools import (
     rank_disease_candidates, crop_disease_entries, match_treatment, crop_listed_for, find_problem_in_text,
     problem_names,
     find_approved_product_in_text, approved_product, product_tank_text, formulation_unit,
-    KNOWLEDGE_TOOL, search_library,
+    KNOWLEDGE_TOOL, search_library, pesticide_registry,
 )
 from app.ml.orchestrator.grounding import (
     extract_quantities, ungrounded_quantities, ungrounded_chemicals, scrub_tool_names
@@ -62,7 +62,10 @@ AGENT_SYSTEM_PROMPT = (
     "units (acres, 45 kg / 50 kg fertilizer bags, a 15-litre spray pump).\n"
     "2. Use the tools for choosing a crop, fertilizer quantities, pesticide or chemical safety, a crop disease "
     "or pest and its treatment, growth stages and crop profit. Call check_pesticide_safety on any chemical "
-    "before naming it for use.\n"
+    "before naming it for use. For which pesticide/herbicide to use on a crop and how much (per acre, per "
+    "tank), call find_registered_pesticides (official CIB&RC registered uses). For any question about mixing "
+    "products in one tank, call check_tank_mix and give its verdict, reasons, mixing order and jar test; never "
+    "call a mix 100% safe. Suggest a tank mix only of products the tools returned for that crop.\n"
     "3. Chemical names, doses, spray quantities, fertilizer bag counts, prices, profits and confidence "
     "percentages come only from tool results in this conversation; never invent them. Without such a result, "
     "say verified data is not available in AgriMind and advise checking the product label or the local Krishi "
@@ -216,6 +219,10 @@ def _default_follow_ups(calls: List[Tuple[str, Dict[str, Any]]]) -> List[str]:
                 out.append(f"Safer alternatives to {result.get('chemical_queried')}")
         elif name == "recommend_treatment":
             out.append(f"Organic option for {result.get('disease_or_pest')}")
+        elif name == "find_registered_pesticides":
+            out += ["Can I mix two of these in one tank?", "How many days before harvest can I spray?"]
+        elif name == "check_tank_mix":
+            out.append("How do I do a jar test?")
         elif name == "lookup_crop_disease":
             cands = result.get("candidates") or []
             if cands:
@@ -350,6 +357,109 @@ def _restriction_notice(chemicals: List[Dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
+
+
+SPRAY_WORDS = ("pesticide", "insecticide", "fungicide", "herbicide", "weedicide", "spray", "dawai", "dawa",
+               "dava", "keetnashak", "kitnashak", "aushadh", "chemical", "which medicine", "कीटनाशक", "दवाई",
+               "दवा", "फवारणी", "औषध", "छिड़काव", "तणनाशक", "खरपतवारनाशी")
+
+
+def _registry_crop(text: str) -> Optional[str]:
+    """The one crop of the registered-use lists named in the text, if exactly one is."""
+    keys = pesticide_registry.crop_keys_in(text) if pesticide_registry.is_available() else set()
+    return next(iter(keys)) if len(keys) == 1 else None
+
+
+def _registry_question(text: str, analysis: Dict[str, Any]) -> bool:
+    """True for a tank-mix question naming two products, or a spray question naming a crop and a pest,
+    disease or weed found in that crop's registered uses."""
+    if not pesticide_registry.is_available():
+        return False
+    if pesticide_registry.is_mix_question(text) and len(pesticide_registry.find_products_in_text(text)) >= 2:
+        return True
+    low = (text or "").lower()
+    if not any(w in low for w in SPRAY_WORDS):
+        return False
+    entities = analysis.get("entities") or {}
+    crop = entities.get("primary_crop") or _registry_crop(text)
+    return bool(crop and pesticide_registry.find_problems_in_text(text, crop))
+
+# ─── Registered Uses & Tank-Mix Markdown (deterministic path) ───────────────
+
+def _md_cell(value: Any) -> str:
+    return " ".join(str(value if value is not None else "—").replace("|", "/").split())[:220]
+
+
+def _registered_markdown(result: Dict[str, Any]) -> str:
+    area = result.get("area_acres")
+    lines = [f"### 📋 Registered pesticides for {result.get('crop')} (official CIB&RC list)\n",
+             f"Quantities for **{_fmt_area(area)}** ({result.get('area_basis')}) and a "
+             f"**{result.get('tank_litres'):g} L tank**. Use **one** product per problem.\n"]
+    for block in result.get("by_problem", []):
+        shown = len(block["options_shown"])
+        lines.append(f"#### {block['problem'].title()} — {block['registered_products_found']} registered product(s)"
+                     + (f", {shown} shown (cross-checked doses first, then A–Z; not a ranking)" if shown else "")
+                     + "\n")
+        if not block["options_shown"]:
+            lines.append("No registered product found for this problem on this crop. Ask your KVK.\n")
+            continue
+        lines.append("| Product | Per acre | Your area | Per tank | Water / acre | Waiting days | Page |")
+        lines.append("|---|---|---|---|---|---|---|")
+        for o in block["options_shown"]:
+            q = o.get("quantities") or {}
+            printed = o.get("as_printed") or {}
+            per_acre = q.get("per_acre") or (f"label: {printed.get('formulation_per_ha')} per ha" if printed else "—")
+            product = o["product"] + (f" ({o['crop_on_list']})" if o.get("crop_on_list", "").lower()
+                                      != str(result.get("crop", "")).lower() else "")
+            if o.get("note"):
+                product += f" — {o['note']}"
+            lines.append(f"| {_md_cell(product)} | {_md_cell(per_acre)} | {_md_cell(q.get('for_your_area'))} | "
+                         f"{_md_cell(q.get('per_tank'))} | {_md_cell(q.get('spray_water_per_acre'))} | "
+                         f"{_md_cell(o.get('waiting_period_days'))} | {_md_cell(o.get('source_page'))} |")
+        lines.append("")
+    combos = result.get("single_registered_products_covering_several_problems") or []
+    if combos:
+        lines.append("#### One registered ready-mix for several problems\n")
+        for o in combos:
+            q = o.get("quantities") or {}
+            lines.append(f"- **{o['product']}** covers {', '.join(o.get('covers', []))}: "
+                         f"{q.get('per_acre', 'see label')} per acre, {q.get('per_tank', 'see label')} per tank.")
+        lines.append("")
+    lines.append("**How to read:** " + result.get("how_to_read", ""))
+    lines += [f"- {r}" for r in result.get("rules", [])]
+    lines.append(f"\n_Source: {result.get('source')}_")
+    return "\n".join(lines)
+
+
+def _fmt_area(area: Any) -> str:
+    try:
+        return f"{float(area):g} acre" + ("" if float(area) == 1 else "s")
+    except (TypeError, ValueError):
+        return "1 acre"
+
+
+def _mix_markdown(result: Dict[str, Any]) -> str:
+    icon = {"Do not mix": "⛔", "Avoid mixing": "🚫", "Mix only after a jar test": "⚠️"}.get(result["verdict"], "✅")
+    names = " + ".join(p["input"] for p in result.get("products", []))
+    lines = [f"### {icon} {result['verdict']}: {names}\n"]
+    for f in result.get("findings", []):
+        lines.append(f"- **{f['verdict']}:** {f['reason']} _({f['source']})_")
+    ready = result.get("registered_ready_mixes") or []
+    if ready:
+        lines.append("\n**Registered ready-mix products with these actives:** "
+                     + "; ".join(f"{r['product']} ({r['crop']}, p.{r['source_page']})" for r in ready))
+    order = result.get("mixing_order") or {}
+    if order.get("your_products_in_order"):
+        lines.append("\n**Order to add:** " + " → ".join(order["your_products_in_order"]))
+    lines.append(f"\n**General order:** {order.get('general_order', '')}. {order.get('note', '')}")
+    lines.append("\n#### Jar test (do it before every new mix)")
+    lines += [f"{i}. {step}" for i, step in enumerate(result.get("jar_test", []), 1)]
+    lines.append("\n#### Rules")
+    lines += [f"- {r}" for r in result.get("general_rules", [])]
+    lines.append("\n_Sources: MANAGE DAESI study material (pp. 229, 231, 281, 282); CIB&RC Major Uses of "
+                 "Pesticides. Never treat any mix as 100% safe._")
+    return "\n".join(lines)
+
 class AgriculturalOrchestrator:
     """
     Central coordinator of AgriMind AI chat. Runs the LLM tool-calling agent when a provider
@@ -442,6 +552,10 @@ class AgriculturalOrchestrator:
         intent = analysis["intent"]
         if verified_calls and scan_state != "rejected":
             intent = self._adopt_verified_tool_work(user_text, verified_calls, analysis, intent, thoughts)
+        if scan_state != "rejected" and intent != "pesticide_treatment" and _registry_question(user_text, analysis):
+            thoughts.append({"stage": "Routing", "icon": "🧭", "duration_ms": 0.1,
+                             "detail": "Spray or tank-mix question: answered from the official registered-use list."})
+            intent = "pesticide_treatment"
         if scan_state == "rejected":
             intent = "disease_diagnosis"
             model_result, models_used = self._reason_disease_diagnosis(analysis, user_farm, thoughts, active_scan=active_scan)
@@ -1414,6 +1528,26 @@ class AgriculturalOrchestrator:
     ) -> Tuple[Dict[str, Any], List[str]]:
         t_pest = time.time()
         raw_text = analysis["raw_text"]
+        entities = analysis["entities"]
+        crop = entities.get("primary_crop") or (entities["crops"][0] if entities.get("crops") else None) \
+            or _registry_crop(raw_text)
+
+        # 0. "Can I mix A and B?": the deterministic tank-mix check (banned items get "Do not mix" there,
+        # and the banned-chemical guardrail still adds its notice afterwards).
+        if pesticide_registry.is_available() and pesticide_registry.is_mix_question(raw_text):
+            named = pesticide_registry.find_products_in_text(raw_text)
+            if len(named) >= 2:
+                args = {f"product_{i + 1}": n for i, n in enumerate(named)}
+                if crop:
+                    args["crop"] = crop
+                result, tool_thought = execute_tool("check_tank_mix", args)
+                thoughts.append(tool_thought)
+                if result.get("status") == "ok":
+                    return {"advisory_markdown": _mix_markdown(result), "confidence": None,
+                            "suggested_actions": ["How do I do a jar test?",
+                                                  "Which registered products control this pest?"]}, \
+                        [TOOL_LABELS["check_tank_mix"]]
+
         flagged = find_banned_chemicals(raw_text)
 
         if flagged:
@@ -1452,12 +1586,20 @@ class AgriculturalOrchestrator:
                 "banned_chemicals_covered": [c["key"]],
             }, [TOOL_LABELS["check_pesticide_safety"]]
 
-        entities = analysis["entities"]
-        crop = entities.get("primary_crop") or (entities["crops"][0] if entities.get("crops") else None)
         litres, litres_stated = _tank_litres(raw_text)
         tank_note = "" if litres_stated else " (standard knapsack; tell me your tank size if different)"
         product_name = find_approved_product_in_text(raw_text)
         problem = find_problem_in_text(raw_text)
+
+        # Official registered uses first when the farmer names several problems or an area (the curated
+        # reference answers one problem per acre); otherwise after the curated reference.
+        reg_problems = pesticide_registry.find_problems_in_text(raw_text, crop) if crop else []
+        reg_answer = None
+        named_products = pesticide_registry.find_products_in_text(raw_text) if reg_problems else []
+        if reg_problems and not named_products and (len(reg_problems) >= 2 or extract_acreage(raw_text.lower())):
+            reg_answer = self._registered_answer(crop, reg_problems, raw_text, litres, user_farm, thoughts)
+            if reg_answer is not None:
+                return reg_answer
 
         # 1. A named product: its record from the approved reference, via the safety tool's lookup.
         if product_name:
@@ -1485,6 +1627,12 @@ class AgriculturalOrchestrator:
             if has_chemical or has_organic:
                 return self._treatment_answer(rec, crop, problem, litres, tank_note), \
                     [TOOL_LABELS["recommend_treatment"]]
+
+        # 2b. No match in the curated reference: the official CIB&RC registered uses.
+        if reg_answer is None and reg_problems:
+            reg_answer = self._registered_answer(crop, reg_problems, raw_text, litres, user_farm, thoughts)
+        if reg_answer is not None:
+            return reg_answer
 
         # 3. A covered crop with symptoms but no recorded pest or product: identify the disease first.
         if crop and entities.get("symptoms") and resolve_disease_crop(crop):
@@ -1522,6 +1670,27 @@ class AgriculturalOrchestrator:
                 "Which chemicals are banned in India?",
             ],
         }, []  # no engine produced this answer
+
+    def _registered_answer(self, crop: str, problems: List[str], raw_text: str, litres: float,
+                           user_farm: Optional[Dict[str, Any]], thoughts: List[Dict[str, Any]]
+                           ) -> Optional[Tuple[Dict[str, Any], List[str]]]:
+        """Registered products from the CIB&RC Major Uses list, or None if the tool found none."""
+        if not pesticide_registry.is_available():
+            return None
+        args: Dict[str, Any] = {"crop": crop, "problem": problems[0], "tank_litres": litres}
+        for key, extra in zip(("second_problem", "third_problem"), problems[1:], strict=False):
+            args[key] = extra
+        area = extract_acreage(raw_text.lower())
+        if area:
+            args["area_acres"] = area
+        result, tool_thought = execute_tool("find_registered_pesticides", args, {"farm": user_farm or {}})
+        thoughts.append(tool_thought)
+        if result.get("status") != "ok":
+            return None
+        return {"advisory_markdown": _registered_markdown(result), "confidence": None,
+                "suggested_actions": ["Can I mix two of these in one tank?",
+                                      "Which chemicals are banned in India?"]}, \
+            [TOOL_LABELS["find_registered_pesticides"]]
 
     def _product_answer(
         self, product: Dict[str, Any], crop: Optional[str], problem: Optional[str], litres: float, tank_note: str

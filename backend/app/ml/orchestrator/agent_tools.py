@@ -25,6 +25,7 @@ from app.ml.treatment_advisor import (
     find_banned_chemicals, has_latin_letters,
 )
 from app.ml.treatment_advisor.banned_matcher import fold_text
+from app.ml.treatment_advisor import registry as pesticide_registry
 from app.ml.disease_detection.classes import DISEASE_METADATA
 from app.ml.growth_guide.database import CROP_GROWTH_GUIDES
 from app.integrations import mandi, weather
@@ -39,6 +40,8 @@ TOOL_LABELS: Dict[str, str] = {
     "fertilizer_plan": "ICAR Soil & Fertilizer Advisory Engine",
     "check_pesticide_safety": "CIBRC Chemical Safety Guardrail",
     "recommend_treatment": "CIBRC Treatment Engine",
+    "find_registered_pesticides": "CIB&RC Registered Uses (Major Uses of Pesticides)",
+    "check_tank_mix": "Tank-Mix Compatibility Check (CIB&RC + DAESI)",
     "lookup_crop_disease": f"PlantVillage Disease Knowledge Base ({len(DISEASE_METADATA)} classes)",
     "get_growth_guide": "ICAR Crop Growth Guide",
     "estimate_crop_economics": "AgriMind Economic Engine (static reference prices)",
@@ -54,6 +57,8 @@ TOOL_INTENTS: Dict[str, str] = {
     "fertilizer_plan": "soil_fertilizer",
     "check_pesticide_safety": "pesticide_treatment",
     "recommend_treatment": "pesticide_treatment",
+    "find_registered_pesticides": "pesticide_treatment",
+    "check_tank_mix": "pesticide_treatment",
     "lookup_crop_disease": "disease_diagnosis",
     "get_growth_guide": "growth_guide",
     "estimate_crop_economics": "market_economics",
@@ -66,6 +71,8 @@ TOOL_ICONS: Dict[str, str] = {
     "fertilizer_plan": "🧪",
     "check_pesticide_safety": "🚫",
     "recommend_treatment": "🚿",
+    "find_registered_pesticides": "📋",
+    "check_tank_mix": "⚗️",
     "lookup_crop_disease": "🔬",
     "get_growth_guide": "🌱",
     "estimate_crop_economics": "📊",
@@ -950,6 +957,69 @@ def product_tank_text(product: Dict[str, Any], litres: float = DEFAULT_TANK_LITR
     return f"{_fmt_num(per_litre * litres)} {unit} per {_fmt_num(litres)}-litre tank"
 
 
+# ─── Registered Uses & Tank Mix (CIB&RC Major Uses) ──────────────────────────
+
+def _compact_option(row: Dict[str, Any]) -> Dict[str, Any]:
+    """Keep what the farmer needs; the as-printed values only when no computed quantity exists."""
+    out = {k: row[k] for k in ("product", "type", "ready_mix", "crop_on_list", "target_on_list", "application",
+                               "waiting_period_days", "dose_check", "source_page", "note") if k in row}
+    q = row.get("quantities")
+    if q:
+        out["quantities"] = {k: v for k, v in q.items() if k not in ("basis", "tank_note", "area_acres", "tank_litres")}
+    else:
+        out["as_printed"] = row.get("as_printed")
+    if row.get("covers"):
+        out["covers"] = row["covers"]
+    return out
+
+
+def _tool_find_registered_pesticides(a: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
+    source = TOOL_LABELS["find_registered_pesticides"]
+    if not pesticide_registry.is_available():
+        return {"status": "not_available", "source": source, "message": "The registered-use list is not installed."}
+    problems = [p for p in (a.get("problem"), a.get("second_problem"), a.get("third_problem")) if p]
+    area, area_basis = _area_from_context(a.get("area_acres"), context)
+    tank = a.get("tank_litres") or DEFAULT_TANK_LITRES
+    plan = pesticide_registry.spray_plan(a["crop"], problems, area_acres=area, tank_litres=tank, max_options=4)
+    if plan["status"] == "not_available":
+        return {"status": "not_available", "source": source, "message": plan.get("message"),
+                "known_crops": plan.get("known_crops")}
+    result = {
+        "status": plan["status"], "source": plan["source"], "crop": plan["crop"],
+        "area_acres": area, "area_basis": area_basis, "tank_litres": tank,
+        "by_problem": [{"problem": b["problem"], "registered_products_found": b["registered_options_found"],
+                        "options_shown": [_compact_option(o) for o in b["options"]]} for b in plan["by_problem"]],
+        "single_registered_products_covering_several_problems": [
+            _compact_option(o) for o in plan["registered_ready_mixes_covering_several"][:3]],
+        "how_to_read": ("per_tank assumes the label's minimum spray water per acre; with more water use more tanks, "
+                        "same total per acre. Only 'verified' doses were converted; 'as printed' rows must be "
+                        "read from the product label."),
+        "rules": plan["rules"],
+    }
+    if plan["status"] == "no_match":
+        result["message"] = ("No registered product for this crop and problem in the CIB&RC list. Do not guess a "
+                             "chemical; ask the local KVK or agriculture officer.")
+    return result
+
+
+def _tool_check_tank_mix(a: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
+    source = TOOL_LABELS["check_tank_mix"]
+    products = [a.get(k) for k in ("product_1", "product_2", "product_3", "product_4", "product_5") if a.get(k)]
+    res = pesticide_registry.check_tank_mix(products, a.get("crop"))
+    if res.get("status") != "ok":
+        return {"status": res.get("status", "invalid_input"), "source": source, "message": res.get("message")}
+    return {
+        "status": "ok", "source": source, "crop": res["crop"], "verdict": res["verdict"],
+        "products": [{k: v for k, v in it.items() if k in ("input", "kind", "actives", "categories", "formulation",
+                                                             "banned", "restricted", "restricted_list")}
+                     for it in res["products"]],
+        "findings": res["findings"], "registered_ready_mixes": res["ready_mixes"][:3],
+        "mixing_order": res["mixing_order"], "jar_test": res["jar_test"], "general_rules": res["general_rules"],
+        "sources": res["sources"],
+        "never_say": "Never call a tank mix 100% safe; the labels and a jar test decide.",
+    }
+
+
 def _tool_recommend_treatment(a: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
     source = "AgriMind CIBRC treatment engine (approved pesticide and organic remedy reference)"
     crop = a["crop"]
@@ -1371,6 +1441,43 @@ _TOOLS: Dict[str, Dict[str, Any]] = {
                             "description": "Spray tank litres (default 15)."},
         },
     },
+    "find_registered_pesticides": {
+        "fn": _tool_find_registered_pesticides,
+        "description": (
+            "Official CIB&RC registered pesticides (insecticides, fungicides, herbicides) for a crop and up to "
+            "three pests/diseases/weeds, with the dose converted to per acre, for the farmer's area and per spray "
+            "tank, spray water per acre, waiting period (PHI) and source page; also registered ready-mix products "
+            "that cover several of the problems at once. Use for 'which pesticide and how much'."
+        ),
+        "required": ["crop", "problem"],
+        "params": {
+            "crop": _CROP_PARAM,
+            "problem": {"type": "string", "min_len": 3, "max_len": 80, "latin": True,
+                        "description": "Pest, disease or 'weeds', in English, e.g. whitefly, late blight, weeds."},
+            "second_problem": {"type": "string", "min_len": 3, "max_len": 80, "latin": True},
+            "third_problem": {"type": "string", "min_len": 3, "max_len": 80, "latin": True},
+            "area_acres": {"type": "number", "range": (0.01, 10000.0)},
+            "tank_litres": {"type": "number", "range": (1.0, 1000.0), "description": "Spray tank litres (default 15)."},
+        },
+    },
+    "check_tank_mix": {
+        "fn": _tool_check_tank_mix,
+        "description": (
+            "Can these products be mixed in one spray tank? Checks banned/restricted status, registration on the "
+            "crop, registered ready-mixes, the DAESI compatibility table and known bad combinations, and returns a "
+            "verdict with reasons, mixing order and jar-test steps. Call it whenever the farmer asks about mixing."
+        ),
+        "required": ["product_1", "product_2"],
+        "params": {
+            "product_1": {"type": "string", "min_len": 3, "max_len": 100,
+                          "description": "Active ingredient as on the label, e.g. 'Mancozeb 75% WP', or a fertilizer/sticker."},
+            "product_2": {"type": "string", "min_len": 3, "max_len": 100},
+            "product_3": {"type": "string", "min_len": 3, "max_len": 100},
+            "product_4": {"type": "string", "min_len": 3, "max_len": 100},
+            "product_5": {"type": "string", "min_len": 3, "max_len": 100},
+            "crop": {"type": "string", "max_len": 60},
+        },
+    },
     "lookup_crop_disease": {
         "fn": _tool_lookup_crop_disease,
         "description": (
@@ -1495,6 +1602,11 @@ def _summarize(name: str, args: Dict[str, Any], result: Dict[str, Any]) -> str:
         if chem:
             return f"{head} → {chem.get('name')} ({chem.get('tank_amount')})"
         return f"{head} → organic option only: {(result.get('organic_option') or {}).get('name')}"
+    if name == "find_registered_pesticides":
+        parts = [f"{b.get('problem')}: {b.get('registered_products_found')} registered" for b in result.get("by_problem", [])]
+        return f"{head} → {'; '.join(parts)}"
+    if name == "check_tank_mix":
+        return f"{head} → {result.get('verdict')}"
     if name == "lookup_crop_disease":
         cands = ", ".join(str(c.get("disease")) for c in result.get("candidates", []))
         return f"{head} → {cands or 'no symptom match'}"

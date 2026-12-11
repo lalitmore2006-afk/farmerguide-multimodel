@@ -39,6 +39,7 @@ import re
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 from app.ml.treatment_advisor import APPROVED_PESTICIDES, ORGANIC_REMEDIES
+from app.ml.treatment_advisor.registry import registered_active_names
 from app.ml.treatment_advisor.banned_matcher import find_banned_chemicals, fold_text
 
 # ─── Quantity Patterns ───────────────────────────────────────────────────────
@@ -278,6 +279,11 @@ COMMON_PESTICIDE_TERMS: Tuple[str, ...] = (
 )
 
 
+# Registered "actives" that are ordinary words in fertilizer or general advice: not treated as chemical names.
+_GENERIC_ACTIVE = re.compile(r"^(?:sulph|sulf|copper|zinc|lime|mineral|oil|neem|potassium|calcium|boron|"
+                             r"magnesium|iron|gibberellic|humic|seaweed)", re.IGNORECASE)
+
+
 def _ingredient_terms() -> List[str]:
     terms: List[str] = []
     for product in APPROVED_PESTICIDES:
@@ -290,6 +296,11 @@ def _ingredient_terms() -> List[str]:
         terms.append(re.split(r"\s*[\d(]", name, maxsplit=1)[0])
         terms += re.findall(r"\(([A-Za-z][A-Za-z ]+?)\s+\d", name)
     terms += COMMON_PESTICIDE_TERMS
+    # Every active ingredient in the official CIB&RC registered-use lists: naming one is only allowed when a
+    # tool result (find_registered_pesticides, check_tank_mix, ...) returned it.
+    # Banned/restricted ones are left to the banned-chemical rule below (a farmer may name them).
+    terms += [t for t in registered_active_names()
+              if not _GENERIC_ACTIVE.search(t) and not find_banned_chemicals(t)]
     out: List[str] = []
     for term in terms:
         folded = fold_text(" ".join(term.split()))
@@ -341,6 +352,8 @@ TOOL_PLAIN_NAMES: Dict[str, str] = {
     "fertilizer_plan": "fertilizer plan",
     "check_pesticide_safety": "pesticide safety check",
     "recommend_treatment": "treatment recommendation",
+    "find_registered_pesticides": "registered pesticide lookup",
+    "check_tank_mix": "tank-mix check",
     "lookup_crop_disease": "crop disease lookup",
     "get_growth_guide": "crop growth guide",
     "estimate_crop_economics": "crop profit estimate",

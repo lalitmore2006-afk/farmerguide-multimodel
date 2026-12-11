@@ -27,6 +27,19 @@ Each package's `__init__.py` defines its public API, and the singletons are crea
   - `BANNED_CHEMICALS` (81 entries) follows the official DPPQ&S "List of pesticides which are banned, refused registration and restricted in use" **updated 31.10.2026** (ppqs.gov.in): every banned, export-only, withdrawn and refused-registration chemical, DDT and fenitrothion, plus carbofuran, chlorpyrifos and monocrotophos (on the official *restricted* list; their status says "Restricted in India: …", and AgriMind still does not recommend them). Entries added from the list (`_listed`) record only its status and S.O. number: no hazard class or alternatives are invented. Paraquat dichloride was banned by S.O. 5234(E) of 22.09.2026. Re-check the list when PPQS publishes a new edition.
   - `RESTRICTED_USES`: legal chemicals with an official crop/use restriction (aluminium phosphide, captafol, dazomet, dimethoate, malathion, mancozeb, methyl bromide, oxyfluorfen, quinalphos, trifluralin), with the list's wording. They are never treated as banned.
   - `check_chemical_safety` uses the shared matcher, then a typed-prefix fallback (≥5 letters, single-word keys only): a key inside a longer word is not a match (meptyldinocap is not dinocap).
+- `treatment_advisor/registry.py` (registered uses and tank mixing): reads `data/cibrc/major_uses.json`, built offline by `ml_training/build_cibrc_major_uses.py` (pdfplumber, dev-only) from the official CIB&RC "Major Uses of Pesticides" PDFs (as on 30.09.2026; PDFs not committed; each row keeps its PDF page).
+  - **Only rows with `check == "verified"`** (a.i. dose = formulation dose × strength, within 6 %), or a printed %/per-litre spray concentration, yield computed per-acre, per-area and per-tank amounts. Per acre = per ha × 0.404686, and per tank is calculated at the label's minimum water. All other rows are shown "as printed — confirm on the label".
+  - `spray_plan` never offers a banned active.
+  - `check_tank_mix` checks, in turn:
+    1. banned status (do not mix) or restricted status (avoid);
+    2. `RESTRICTED_USES`;
+    3. crop registration (only "check the label": notes outside the tables are not extracted);
+    4. registered ready-mixes;
+    5. the DAESI Table 2 matrix (p.282);
+    6. DAESI's specific bad and documented-good pairs (pp.229–231).
+
+    It always returns the jar test (p.281) and the mixing order, and never "100 % safe".
+  - Crop and pest names cover English, Hindi and Marathi and are never substituted. Rebuild the JSON for each new CIB&RC edition.
 - `soil_advisory`: `evaluate_soil_health` and `calculate_fertilizer_advisory`, using ICAR benchmarks. Deficits are converted into bags of Urea (45 kg), DAP (50 kg) and MOP (50 kg).
 - `growth_guide`: the `CROP_GROWTH_GUIDES` dict covers only **tomato, potato and rice**. `get_growth_schedule` still falls back to tomato internally, so callers must resolve the crop first. `POST /growth-guide/schedule` resolves the crop with `agent_tools.resolve_guide_crop`, the same rule the chat agent uses: key, display name or alias, never a substring. It returns 404 for an unsupported crop and 422 for a non-ISO `sowing_date`, and "today" is `today_in_india()` (UTC+05:30).
 
@@ -34,7 +47,7 @@ Each package's `__init__.py` defines its public API, and the singletons are crea
 - `intent_analyzer.analyze_user_query` is keyword and regex based (a crop is resolved from history only from the farmer's user-role messages, never from assistant answers), using word-boundary matching with an explicit tie-break order. It returns `intent`, `entities` and `intent_confidence`; the confidence is a heuristic, not a probability.
   - Intents: crop_recommendation, disease_diagnosis, soil_fertilizer, pesticide_treatment, growth_guide, market_economics, weather_irrigation (handled by the general handler: the live forecast and advisories when the farm has a location, otherwise an honest note), general_agronomy (the catch-all).
 - `thinking_engine.AgriculturalOrchestrator.process_query` works in two paths, keeping response contract 1 (`architecture.md`):
-  - **Agent path** (a provider is available): an LLM tool-calling loop over `agent_tools.py`, with nine validated, read-only tools (ten when the document library is ready): seven wrap the engines, `get_weather_forecast` (farm location from the tool context, 1–7 days) and `get_mandi_prices` (commodity required, state defaults to the farm's) wrap `app/integrations/`, and `search_knowledge_base` (see Document library below). The prompt says weather and prices come only from these two tools, the price date must be named, and when they are unavailable the model points to IMD or Agmarknet/eNAM instead of guessing.
+  - **Agent path** (a provider is available): an LLM tool-calling loop over `agent_tools.py`, with eleven validated, read-only tools (twelve when the document library is ready): nine wrap the engines (including `find_registered_pesticides` and `check_tank_mix` over the CIB&RC registry), `get_weather_forecast` (farm location from the tool context, 1–7 days) and `get_mandi_prices` (commodity required, state defaults to the farm's) wrap `app/integrations/`, and `search_knowledge_base` (see Document library below). The prompt says weather and prices come only from these two tools, the price date must be named, and when they are unavailable the model points to IMD or Agmarknet/eNAM instead of guessing.
     - At most `LLM_AGENT_MAX_TOOL_ROUNDS` rounds, and the last round runs with tools off.
     - A time budget of `LLM_AGENT_TIME_BUDGET_SECONDS`, and at most 12 tool calls per answer.
     - History is the last 6 messages, each capped at 800 characters.

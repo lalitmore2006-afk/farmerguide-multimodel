@@ -18,6 +18,7 @@ paths:
   | `/crop-planner` | `CropRecommendation` |
   | `/farm-setup` | `FarmSetup` |
   | `/treatment` | `TreatmentAdvisor` |
+  | `/spray-planner` | `SprayPlanner` (`/treatment/registered-crops`, `/spray-plan`, `/mix-check`; shows only backend numbers, area/pH prefilled from the selected farm) |
   | `/growth-guide` | `GrowthGuide` |
   | `/soil-advisory` | `SoilAdvisory` |
   | `/weather` | `WeatherPage` (forecast for the selected farm; on 409 it lets the farmer save the farm location from the browser's geolocation or typed coordinates via `PATCH /farms/{id}`) |
