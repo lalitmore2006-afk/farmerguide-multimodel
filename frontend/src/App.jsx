@@ -17,6 +17,7 @@ const FarmSetup = lazyPage(() => import('./pages/FarmSetup.jsx'), 'FarmSetup');
 const DiseaseDetection = lazyPage(() => import('./pages/DiseaseDetection.jsx'), 'DiseaseDetection');
 const CropRecommendation = lazyPage(() => import('./pages/CropRecommendation.jsx'), 'CropRecommendation');
 const TreatmentAdvisor = lazyPage(() => import('./pages/TreatmentAdvisor.jsx'), 'TreatmentAdvisor');
+const SprayPlanner = lazyPage(() => import('./pages/SprayPlanner.jsx'), 'SprayPlanner');
 const GrowthGuide = lazyPage(() => import('./pages/GrowthGuide.jsx'), 'GrowthGuide');
 const SoilAdvisory = lazyPage(() => import('./pages/SoilAdvisory.jsx'), 'SoilAdvisory');
 const WeatherPage = lazyPage(() => import('./pages/WeatherPage.jsx'), 'WeatherPage');
@@ -61,6 +62,7 @@ export default function App() {
           <Route path="crop-planner" element={<CropRecommendation />} />
           <Route path="farm-setup" element={<FarmSetup />} />
           <Route path="treatment" element={<TreatmentAdvisor />} />
+          <Route path="spray-planner" element={<SprayPlanner />} />
           <Route path="growth-guide" element={<GrowthGuide />} />
           <Route path="soil-advisory" element={<SoilAdvisory />} />
           <Route path="weather" element={<WeatherPage />} />

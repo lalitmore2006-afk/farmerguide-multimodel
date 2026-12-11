@@ -2,3 +2,5 @@
 #   pip install -r requirements-dev.txt
 ruff==0.17.6
 pip-audit==2.10.1
+# Build-time only: extracts the CIB&RC Major Uses PDFs (ml_training/build_cibrc_major_uses.py)
+pdfplumber==0.11.11
