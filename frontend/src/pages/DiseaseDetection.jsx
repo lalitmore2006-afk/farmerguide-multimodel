@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import api from '../services/api';
 import { getErrorMessage } from '../services/errors';
 import { AuthImage } from '../components/AuthImage';
@@ -9,9 +9,14 @@ import {
   FiClock, FiShield, FiThumbsUp, FiThumbsDown, FiInfo, FiRefreshCw 
 } from 'react-icons/fi';
 import { RiMedicineBottleLine, RiPlantLine } from 'react-icons/ri';
+import { useT, useLanguage, useTx } from '../i18n';
+
+const DATE_LOCALES = { en: 'en-IN', hi: 'hi-IN', mr: 'mr-IN' };
 
 export const DiseaseDetection = () => {
   const { activeFarm } = useFarmStore();
+  const t = useT();
+  const dateLocale = DATE_LOCALES[useLanguage()];
 
   const [selectedFile, setSelectedFile] = useState(null);
   const [preview, setPreview] = useState(null);
@@ -57,7 +62,7 @@ export const DiseaseDetection = () => {
     const file = e.target.files[0];
     if (file) {
       if (file.size > 10 * 1024 * 1024) {
-        toast.error('File size exceeds 10MB limit.');
+        toast.error(t('diseaseScan.fileTooBig'));
         return;
       }
       setSelectedFile(file);
@@ -69,7 +74,7 @@ export const DiseaseDetection = () => {
 
   const handleScan = async () => {
     if (!selectedFile) {
-      toast.error('Please select or upload a leaf photo first.');
+      toast.error(t('diseaseScan.selectFirst'));
       return;
     }
 
@@ -85,10 +90,10 @@ export const DiseaseDetection = () => {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
       setResult(res.data);
-      toast.success('Leaf diagnosis complete!');
+      toast.success(t('diseaseScan.done'));
       fetchHistory(); // Refresh history
     } catch (err) {
-      toast.error(getErrorMessage(err, 'Diagnosis failed. Please try another image.'));
+      toast.error(getErrorMessage(err, t('diseaseScan.failed')));
     } finally {
       setLoading(false);
     }
@@ -99,11 +104,29 @@ export const DiseaseDetection = () => {
     try {
       await api.post(`/disease/${result.scan_id}/feedback?helpful=${helpful}`);
       setFeedbackSent(true);
-      toast.success(helpful ? 'Thank you! Marked as helpful.' : 'Feedback recorded for model retraining.');
+      toast.success(helpful ? t('diseaseScan.thanksHelpful') : t('diseaseScan.feedbackRecorded'));
     } catch (err) {
-      toast.error(getErrorMessage(err, 'Failed to submit feedback'));
+      toast.error(getErrorMessage(err, t('diseaseScan.feedbackFailed')));
     }
   };
+
+  // Engine text (crop and disease names, descriptions, safety text) translated in one batch.
+  // Pesticide names, dosages and the scientific name stay as printed.
+  const engineTexts = useMemo(() => {
+    const list = [];
+    if (result) {
+      list.push(result.crop, result.disease, result.description, result.escalation_message, result.precautions);
+      for (const c of result.top_candidates || []) list.push(c.crop, c.disease);
+    }
+    for (const scan of history) list.push(scan.crop, scan.disease);
+    if (showClassList && supportedClasses?.crops) {
+      for (const [crop, diseases] of Object.entries(supportedClasses.crops)) list.push(crop, ...diseases);
+    }
+    return list.map((x) => x ?? '');
+  }, [result, history, showClassList, supportedClasses]);
+  const engineOut = useTx(engineTexts);
+  const txMap = new Map(engineTexts.map((x, i) => [x, engineOut[i]]));
+  const tx = (x) => (x ? txMap.get(x) ?? x : x);
 
   return (
     <div className="page-content" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
@@ -111,14 +134,14 @@ export const DiseaseDetection = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-            <span className="badge badge-success">ViT-Base Model Active</span>
-            <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>PlantVillage 38-Class • lab benchmark 99.8% (author-reported); field photos less accurate</span>
+            <span className="badge badge-success">{t('diseaseScan.badge')}</span>
+            <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>{t('diseaseScan.tagline')}</span>
           </div>
           <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 800, marginTop: 'var(--space-1)' }}>
-            Crop Disease Scanner & Visual Diagnostics
+            {t('diseaseScan.title')}
           </h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', marginTop: '4px' }}>
-            Upload a clear photo of an affected leaf to identify pathogens, evaluate confidence, and receive verified treatment protocols.
+            {t('diseaseScan.subtitle')}
           </p>
         </div>
 
@@ -126,7 +149,7 @@ export const DiseaseDetection = () => {
           onClick={() => setShowClassList(!showClassList)}
           className="btn btn-secondary btn-sm"
         >
-          <FiInfo /> {showClassList ? 'Hide Disease List' : 'View 38 Detectable Diseases'}
+          <FiInfo /> {showClassList ? t('diseaseScan.hideList') : t('diseaseScan.viewList')}
         </button>
       </div>
 
@@ -135,19 +158,19 @@ export const DiseaseDetection = () => {
         <div className="card animate-fade-in" style={{ backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--border-focus)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-3)' }}>
             <h2 style={{ fontSize: 'var(--text-base)', fontWeight: 700 }}>
-              Covered Crops & Diseases ({supportedClasses.total_classes} Diseases across {supportedClasses.total_crops} Crops)
+              {t('diseaseScan.coveredTitle', { classes: supportedClasses.total_classes, crops: supportedClasses.total_crops })}
             </h2>
-            <button onClick={() => setShowClassList(false)} className="btn btn-ghost btn-sm">Close</button>
+            <button onClick={() => setShowClassList(false)} className="btn btn-ghost btn-sm">{t('diseaseScan.close')}</button>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 'var(--space-3)', maxHeight: '280px', overflowY: 'auto' }}>
             {Object.entries(supportedClasses.crops).map(([crop, diseases]) => (
               <div key={crop} style={{ padding: 'var(--space-2) var(--space-3)', backgroundColor: 'var(--bg-card)', borderRadius: 'var(--radius-md)' }}>
                 <div style={{ fontWeight: 700, fontSize: 'var(--text-xs)', color: 'var(--primary-500)', textTransform: 'uppercase' }}>
-                  {crop}
+                  {tx(crop)}
                 </div>
                 <ul style={{ paddingLeft: 'var(--space-4)', fontSize: 'var(--text-xs)', color: 'var(--text-secondary)', marginTop: '4px' }}>
                   {diseases.map((d, i) => (
-                    <li key={i}>{d}</li>
+                    <li key={i}>{tx(d)}</li>
                   ))}
                 </ul>
               </div>
@@ -162,7 +185,7 @@ export const DiseaseDetection = () => {
         <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
           <h2 style={{ fontSize: 'var(--text-base)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
             <FiCamera style={{ color: 'var(--primary-500)' }} />
-            Leaf Photo Input
+            {t('diseaseScan.photoInput')}
           </h2>
 
           <div
@@ -196,7 +219,7 @@ export const DiseaseDetection = () => {
               <div style={{ position: 'relative', width: '100%', height: '100%', display: 'flex', justifyContent: 'center' }}>
                 <img
                   src={preview}
-                  alt="Selected Leaf"
+                  alt={t('diseaseScan.selectedLeaf')}
                   style={{
                     maxHeight: '260px',
                     maxWidth: '100%',
@@ -223,10 +246,10 @@ export const DiseaseDetection = () => {
                 </div>
                 <div>
                   <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>
-                    Drop leaf image here or click to browse
+                    {t('diseaseScan.dropHere')}
                   </div>
                   <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)', marginTop: '4px' }}>
-                    Supports JPG, PNG, WEBP • Max 10MB
+                    {t('diseaseScan.formats')}
                   </div>
                 </div>
               </>
@@ -250,12 +273,12 @@ export const DiseaseDetection = () => {
               {loading ? (
                 <>
                   <span className="spinner" />
-                  <span>Analyzing with Vision Transformer (ViT)...</span>
+                  <span>{t('diseaseScan.analyzing')}</span>
                 </>
               ) : (
                 <>
                   <FiCamera />
-                  <span>Run Disease Diagnosis</span>
+                  <span>{t('diseaseScan.run')}</span>
                 </>
               )}
             </button>
@@ -268,7 +291,7 @@ export const DiseaseDetection = () => {
                   setResult(null);
                 }}
                 className="btn btn-secondary btn-icon"
-                title="Reset Image"
+                title={t('diseaseScan.reset')}
               >
                 <FiRefreshCw />
               </button>
@@ -281,11 +304,11 @@ export const DiseaseDetection = () => {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <h2 style={{ fontSize: 'var(--text-base)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
               <RiPlantLine style={{ color: 'var(--primary-500)' }} />
-              Diagnosis Report
+              {t('diseaseScan.report')}
             </h2>
             {result && (
               <span className={`badge ${result.is_valid_leaf === false ? 'badge-danger' : result.is_healthy ? 'badge-success' : 'badge-danger'}`}>
-                {result.is_valid_leaf === false ? 'Non-Plant / Rejected' : result.is_healthy ? 'Healthy Crop' : 'Infection Detected'}
+                {result.is_valid_leaf === false ? t('diseaseScan.rejected') : result.is_healthy ? t('diseaseScan.healthy') : t('diseaseScan.infected')}
               </span>
             )}
           </div>
@@ -320,16 +343,16 @@ export const DiseaseDetection = () => {
                     </div>
                     <div>
                       <h3 style={{ fontSize: 'var(--text-lg)', fontWeight: 800, color: 'var(--text-primary)' }}>
-                        No Agricultural Crop Leaf Detected
+                        {t('diseaseScan.noLeafTitle')}
                       </h3>
                       <p style={{ fontSize: 'var(--text-xs)', color: 'var(--danger-400)', fontWeight: 600 }}>
-                        Out-of-Distribution Input Filter Triggered
+                        {t('diseaseScan.noLeafSub')}
                       </p>
                     </div>
                   </div>
 
                   <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-                    {result.description}
+                    {tx(result.description)}
                   </p>
 
                   <div style={{
@@ -341,11 +364,11 @@ export const DiseaseDetection = () => {
                     color: 'var(--text-tertiary)',
                     lineHeight: 1.6
                   }}>
-                    <strong style={{ color: 'var(--text-primary)' }}>📸 How to photograph a leaf for the most reliable diagnosis:</strong>
+                    <strong style={{ color: 'var(--text-primary)' }}>{t('diseaseScan.photoTipsTitle')}</strong>
                     <ul style={{ paddingLeft: '1.2rem', marginTop: '4px', display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                      <li>Place a single affected leaf flat under good daylight.</li>
-                      <li>Avoid background clutter, documents, people, or non-agricultural objects.</li>
-                      <li>Supported host crops: Tomato, Potato, Corn, Apple, Grape, Pepper, Soybean, Peach, Strawberry, Cherry.</li>
+                      <li>{t('diseaseScan.tip1')}</li>
+                      <li>{t('diseaseScan.tip2')}</li>
+                      <li>{t('diseaseScan.tip3')}</li>
                     </ul>
                   </div>
                 </div>
@@ -361,14 +384,14 @@ export const DiseaseDetection = () => {
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                       <div>
                         <span style={{ fontSize: 'var(--text-xs)', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-tertiary)' }}>
-                          {result.crop}
+                          {tx(result.crop)}
                         </span>
                         <h3 style={{ fontSize: 'var(--text-xl)', fontWeight: 800, color: 'var(--text-primary)', marginTop: '2px' }}>
-                          {result.disease}
+                          {tx(result.disease)}
                         </h3>
                         {result.scientific_name && (
                           <p style={{ fontSize: 'var(--text-xs)', fontStyle: 'italic', color: 'var(--text-secondary)' }}>
-                            Pathogen: {result.scientific_name}
+                            {t('diseaseScan.pathogen')} {result.scientific_name}
                           </p>
                         )}
                       </div>
@@ -377,7 +400,7 @@ export const DiseaseDetection = () => {
                         <div style={{ fontSize: 'var(--text-2xl)', fontWeight: 800, color: result.confidence >= 0.7 ? 'var(--primary-500)' : 'var(--danger-500)' }}>
                           {result.confidence_percentage}
                         </div>
-                        <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)' }}>Confidence</div>
+                        <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)' }}>{t('diseaseScan.confidence')}</div>
                       </div>
                     </div>
 
@@ -413,7 +436,7 @@ export const DiseaseDetection = () => {
                     }}>
                       <FiAlertTriangle style={{ fontSize: '1.25rem', flexShrink: 0 }} />
                       <div>
-                        <strong>Trust & Safety Layer Triggered:</strong> {result.escalation_message}
+                        <strong>{t('diseaseScan.safetyTriggered')}</strong> {tx(result.escalation_message)}
                       </div>
                     </div>
                   )}
@@ -421,10 +444,10 @@ export const DiseaseDetection = () => {
                   {/* Pathogen Description */}
                   <div>
                     <h4 style={{ fontSize: 'var(--text-xs)', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-tertiary)', marginBottom: '4px' }}>
-                      Symptoms & Biology
+                      {t('diseaseScan.symptoms')}
                     </h4>
                     <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-                      {result.description}
+                      {tx(result.description)}
                     </p>
                   </div>
 
@@ -441,17 +464,17 @@ export const DiseaseDetection = () => {
                     }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <span style={{ fontSize: 'var(--text-xs)', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-tertiary)' }}>
-                          Differential Diagnoses (ViT Top Candidates)
+                          {t('diseaseScan.differential')}
                         </span>
                         <span style={{ fontSize: '10px', color: 'var(--primary-400)', fontWeight: 600 }}>
-                          Model probabilities
+                          {t('diseaseScan.probabilities')}
                         </span>
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                         {result.top_candidates.map((cand, idx) => (
                           <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 'var(--text-xs)' }}>
                             <span style={{ color: idx === 0 ? 'var(--text-primary)' : 'var(--text-secondary)', fontWeight: idx === 0 ? 600 : 400 }}>
-                              {cand.crop} — {cand.disease}
+                              {tx(cand.crop)} — {tx(cand.disease)}
                             </span>
                             <span style={{ fontFamily: 'monospace', fontWeight: 700, color: idx === 0 ? 'var(--primary-400)' : 'var(--text-tertiary)' }}>
                               {cand.confidence_percentage}
@@ -474,31 +497,31 @@ export const DiseaseDetection = () => {
                     <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
                       <RiMedicineBottleLine style={{ color: 'var(--primary-500)', fontSize: '1.25rem' }} />
                       <h4 style={{ fontSize: 'var(--text-sm)', fontWeight: 700 }}>
-                        Reference Treatment (check the product label or your KVK)
+                        {t('diseaseScan.treatmentTitle')}
                       </h4>
                     </div>
 
                     <div style={{ fontSize: 'var(--text-xs)', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-2)' }}>
                       <div>
-                        <span style={{ color: 'var(--text-tertiary)' }}>Prescribed Remedy:</span>
+                        <span style={{ color: 'var(--text-tertiary)' }}>{t('diseaseScan.remedy')}</span>
                         <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{result.pesticide}</div>
                       </div>
                       <div>
-                        <span style={{ color: 'var(--text-tertiary)' }}>Standard Dosage:</span>
+                        <span style={{ color: 'var(--text-tertiary)' }}>{t('diseaseScan.dosage')}</span>
                         <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{result.dosage}</div>
                       </div>
                       <div>
-                        <span style={{ color: 'var(--text-tertiary)' }}>Pre-Harvest Interval (PHI):</span>
-                        <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{result.safety_interval_days} Days</div>
+                        <span style={{ color: 'var(--text-tertiary)' }}>{t('diseaseScan.phi')}</span>
+                        <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{t('diseaseScan.days', { n: result.safety_interval_days })}</div>
                       </div>
                       <div>
-                        <span style={{ color: 'var(--text-tertiary)' }}>Culture Method:</span>
-                        <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>Foliar Spray</div>
+                        <span style={{ color: 'var(--text-tertiary)' }}>{t('diseaseScan.method')}</span>
+                        <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{t('diseaseScan.foliarSpray')}</div>
                       </div>
                     </div>
 
                     <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)', borderTop: '1px solid var(--border-secondary)', paddingTop: 'var(--space-2)' }}>
-                      <strong>Safety Precautions:</strong> {result.precautions}
+                      <strong>{t('diseaseScan.precautions')}</strong> {tx(result.precautions)}
                     </div>
                   </div>
                 </>
@@ -506,7 +529,7 @@ export const DiseaseDetection = () => {
 
               {/* Feedback Loop for Continuous Retraining */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--border-primary)', paddingTop: 'var(--space-3)' }}>
-                <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)' }}>Was this diagnosis accurate?</span>
+                <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)' }}>{t('diseaseScan.accurate')}</span>
                 <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
                   <button
                     onClick={() => handleFeedback(true)}
@@ -514,7 +537,7 @@ export const DiseaseDetection = () => {
                     className="btn btn-secondary btn-sm"
                     style={{ color: 'var(--primary-500)' }}
                   >
-                    <FiThumbsUp /> Yes, Helpful
+                    <FiThumbsUp /> {t('diseaseScan.yesHelpful')}
                   </button>
                   <button
                     onClick={() => handleFeedback(false)}
@@ -522,7 +545,7 @@ export const DiseaseDetection = () => {
                     className="btn btn-secondary btn-sm"
                     style={{ color: 'var(--danger-500)' }}
                   >
-                    <FiThumbsDown /> No
+                    <FiThumbsDown /> {t('diseaseScan.no')}
                   </button>
                 </div>
               </div>
@@ -539,9 +562,9 @@ export const DiseaseDetection = () => {
               gap: 'var(--space-2)'
             }}>
               <FiCamera style={{ fontSize: '2.5rem', opacity: 0.5 }} />
-              <div style={{ fontSize: 'var(--text-sm)', fontWeight: 600 }}>No Scan Performed Yet</div>
+              <div style={{ fontSize: 'var(--text-sm)', fontWeight: 600 }}>{t('diseaseScan.noScanTitle')}</div>
               <div style={{ fontSize: 'var(--text-xs)', maxWidth: '300px' }}>
-                Upload an affected crop leaf on the left and click 'Run Disease Diagnosis' to view detailed classification and treatment.
+                {t('diseaseScan.noScanHint')}
               </div>
             </div>
           )}
@@ -554,9 +577,9 @@ export const DiseaseDetection = () => {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-4)' }}>
             <h2 style={{ fontSize: 'var(--text-base)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
               <FiClock style={{ color: 'var(--primary-500)' }} />
-              Recent Field Scans
+              {t('diseaseScan.recent')}
             </h2>
-            <button onClick={fetchHistory} className="btn btn-ghost btn-sm" title="Refresh">
+            <button onClick={fetchHistory} className="btn btn-ghost btn-sm" title={t('diseaseScan.refresh')}>
               <FiRefreshCw />
             </button>
           </div>
@@ -577,7 +600,7 @@ export const DiseaseDetection = () => {
               >
                 <AuthImage
                   src={scan.image_url}
-                  alt={scan.disease}
+                  alt={tx(scan.disease)}
                   style={{
                     width: '60px',
                     height: '60px',
@@ -588,15 +611,15 @@ export const DiseaseDetection = () => {
                 />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)', textTransform: 'uppercase' }}>
-                    {scan.crop}
+                    {tx(scan.crop)}
                   </div>
                   <div style={{ fontWeight: 700, fontSize: 'var(--text-sm)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {scan.disease}
+                    {tx(scan.disease)}
                   </div>
                   <div style={{ display: 'flex', gap: 'var(--space-2)', fontSize: 'var(--text-xs)', marginTop: '2px' }}>
                     <span style={{ color: 'var(--primary-500)', fontWeight: 600 }}>{scan.confidence_percentage}</span>
                     <span style={{ color: 'var(--text-tertiary)' }}>•</span>
-                    <span style={{ color: 'var(--text-secondary)' }}>{new Date(scan.created_at).toLocaleDateString()}</span>
+                    <span style={{ color: 'var(--text-secondary)' }}>{new Date(scan.created_at).toLocaleDateString(dateLocale)}</span>
                   </div>
                 </div>
               </div>

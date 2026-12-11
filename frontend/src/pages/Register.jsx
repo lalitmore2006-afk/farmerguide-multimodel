@@ -4,20 +4,28 @@ import { useAuthStore } from '../store/useAuthStore';
 import toast from 'react-hot-toast';
 import { RiPlantLine } from 'react-icons/ri';
 import { FiLock, FiMail, FiUser, FiPhone, FiArrowRight } from 'react-icons/fi';
+import { LanguageSwitcher } from '../components/LanguageSwitcher';
+import { useLanguage, useT } from '../i18n';
 
 export const Register = () => {
+  const t = useT();
+  const lang = useLanguage();
   const [formData, setFormData] = useState({
     full_name: '',
     email: '',
     password: '',
     phone: '',
     role: 'farmer',
-    language_pref: 'en',
   });
   const { register, loading, error, clearError } = useAuthStore();
   const navigate = useNavigate();
 
   const handleChange = (e) => {
+    if (e.target.name === 'language_pref') {
+      // The preferred language is the app language: switch the page to it at once.
+      useAuthStore.getState().setLanguage(e.target.value);
+      return;
+    }
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
@@ -26,13 +34,13 @@ export const Register = () => {
     clearError();
 
     if (!formData.full_name || !formData.email || !formData.password) {
-      toast.error('Please fill in all required fields.');
+      toast.error(t('auth.register.fillRequired'));
       return;
     }
 
-    const res = await register(formData);
+    const res = await register({ ...formData, language_pref: lang });
     if (res.success) {
-      toast.success('Account created! Welcome to AgriMind AI.');
+      toast.success(t('auth.register.created'));
       navigate('/farm-setup'); // Guide new user to setup their farm
     } else {
       toast.error(res.message);
@@ -53,6 +61,10 @@ export const Register = () => {
         maxWidth: '480px',
         padding: 'var(--space-8)',
       }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 'var(--space-3)' }}>
+          <LanguageSwitcher />
+        </div>
+
         {/* Header */}
         <div style={{ textAlign: 'center', marginBottom: 'var(--space-6)' }}>
           <div style={{
@@ -76,10 +88,10 @@ export const Register = () => {
             fontWeight: 800,
             marginBottom: 'var(--space-1)',
           }}>
-            Join AgriMind AI
+            {t('auth.register.title')}
           </h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)' }}>
-            Empowering your agricultural decisions with precision AI
+            {t('auth.register.subtitle')}
           </p>
         </div>
 
@@ -100,7 +112,7 @@ export const Register = () => {
         {/* Form */}
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
           <div className="input-group">
-            <label className="input-label" htmlFor="full_name">Full Name *</label>
+            <label className="input-label" htmlFor="full_name">{t('auth.register.fullName')}</label>
             <div style={{ position: 'relative' }}>
               <input
                 id="full_name"
@@ -124,7 +136,7 @@ export const Register = () => {
           </div>
 
           <div className="input-group">
-            <label className="input-label" htmlFor="email">Email Address *</label>
+            <label className="input-label" htmlFor="email">{t('auth.register.emailRequired')}</label>
             <div style={{ position: 'relative' }}>
               <input
                 id="email"
@@ -149,7 +161,7 @@ export const Register = () => {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
             <div className="input-group">
-              <label className="input-label" htmlFor="phone">Phone Number</label>
+              <label className="input-label" htmlFor="phone">{t('auth.register.phone')}</label>
               <div style={{ position: 'relative' }}>
                 <input
                   id="phone"
@@ -172,12 +184,12 @@ export const Register = () => {
             </div>
 
             <div className="input-group">
-              <label className="input-label" htmlFor="language_pref">Preferred Language</label>
+              <label className="input-label" htmlFor="language_pref">{t('auth.register.language')}</label>
               <select
                 id="language_pref"
                 name="language_pref"
                 className="input"
-                value={formData.language_pref}
+                value={lang}
                 onChange={handleChange}
               >
                 <option value="en">English</option>
@@ -188,7 +200,7 @@ export const Register = () => {
           </div>
 
           <div className="input-group">
-            <label className="input-label" htmlFor="role">I am a</label>
+            <label className="input-label" htmlFor="role">{t('auth.register.role')}</label>
             <select
               id="role"
               name="role"
@@ -196,20 +208,20 @@ export const Register = () => {
               value={formData.role}
               onChange={handleChange}
             >
-              <option value="farmer">Farmer (Individual / Cooperative)</option>
-              <option value="shop_owner">Agricultural Shop Owner</option>
+              <option value="farmer">{t('auth.register.roleFarmer')}</option>
+              <option value="shop_owner">{t('auth.register.roleShop')}</option>
             </select>
           </div>
 
           <div className="input-group">
-            <label className="input-label" htmlFor="password">Password *</label>
+            <label className="input-label" htmlFor="password">{t('auth.register.passwordRequired')}</label>
             <div style={{ position: 'relative' }}>
               <input
                 id="password"
                 name="password"
                 type="password"
                 className="input"
-                placeholder="At least 8 characters"
+                placeholder={t('auth.register.passwordPlaceholder')}
                 value={formData.password}
                 onChange={handleChange}
                 required
@@ -236,7 +248,7 @@ export const Register = () => {
               <span className="spinner" />
             ) : (
               <>
-                <span>Create Account</span>
+                <span>{t('auth.register.createAccount')}</span>
                 <FiArrowRight />
               </>
             )}
@@ -249,9 +261,9 @@ export const Register = () => {
           fontSize: 'var(--text-sm)',
           color: 'var(--text-secondary)'
         }}>
-          Already have an account?{' '}
+          {t('auth.register.haveAccount')}{' '}
           <Link to="/login" style={{ fontWeight: 600, color: 'var(--primary-500)' }}>
-            Sign In
+            {t('auth.signIn')}
           </Link>
         </div>
       </div>

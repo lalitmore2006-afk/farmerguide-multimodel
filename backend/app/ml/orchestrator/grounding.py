@@ -325,6 +325,44 @@ def _flatten_text(value: Any) -> str:
     return "" if value is None else str(value)
 
 
+# Devanagari words that look like a transliterated pesticide name (common active-ingredient endings:
+# -zeb, -zole/-conazole, -fos/-phos, -thrin, -prid/-mid, -carb, -azim, -fen, -mate, -thion, -nil, -xyl,
+# -ron, -zine, -lor, -tin, -mycin). The vocabulary check above reads Latin script only, so in Hindi/Marathi
+# answers these must be written in English letters (prompt rule 13); a word like this means the rule was
+# not followed and the chemical could not be checked. Words of 5 letters or fewer are ignored.
+_DEVANAGARI_WORD = re.compile(r"[ऀ-ॿ]+")
+_DEVANAGARI_CHEMICAL_ENDINGS = re.compile(
+    r"(?:जेब|ज़ेब|जोल|ज़ोल|कोनाजोल|कोनाज़ोल|फॉस|फोस|फ़ॉस|फ़ोस|थ्रिन|थ्रीन|प्रिड|मिड|कार्ब|डाजिम|ज़िम|जिम|"
+    r"फेन|फ़ेन|मेट|थियॉन|थियान|थिऑन|निल|क्सिल|ज़िल|रॉन|रोन|जीन|ज़ीन|ज़िन|जिन|क्लोर|लोर|टिन|मायसिन|क्साम|फोसेट|फ़ोसेट|झोल|झिन|झीन|यूरान|युरान|फ्यूरान)$")
+
+
+# Ordinary loanwords and place names that happen to share an ending (IMD "bulletin", Bengaluru...).
+_DEVANAGARI_NOT_CHEMICAL = {
+    "बुलेटिन", "बुलेटीन", "बैंगलोर", "बेंगलोर", "बंगलोर", "बेंगळूर", "मंगलोर", "मैंगलोर", "बैंगलौर",
+    "प्लेटिन", "कैंटीन", "मशीन", "क्लोरीन", "इंजिन", "इंजन", "डीजेल", "पेट्रोल",
+}
+
+
+def devanagari_chemical_words(text: str) -> List[str]:
+    """Devanagari words in the text that look like transliterated pesticide names (heuristic)."""
+    out: List[str] = []
+    for word in _DEVANAGARI_WORD.findall(text or ""):
+        if word in _DEVANAGARI_NOT_CHEMICAL:
+            continue
+        letters = re.sub(r"[ा-्ऀ-ःॢॣ]", "", word)  # without vowel signs
+        if len(letters) >= 4 and len(word) >= 6 and _DEVANAGARI_CHEMICAL_ENDINGS.search(word) and word not in out:
+            out.append(word)
+    return out
+
+
+def chemical_terms_in(text: str) -> Set[str]:
+    """Vocabulary chemical names (folded) found in the text, plus the keys of banned chemicals named in it."""
+    folded = fold_text(text or "")
+    found = {term for term, pattern in _TERM_PATTERNS if pattern.search(folded)}
+    found |= {f"banned:{c['key']}" for c in find_banned_chemicals(text or "")}
+    return found
+
+
 def ungrounded_chemicals(answer: str, tool_results: Iterable[Any], farmer_text: str) -> List[str]:
     """Chemical names in the answer that this answer's tool results do not contain. A banned chemical
     also counts as grounded when the farmer's own message names it."""

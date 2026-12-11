@@ -8,6 +8,7 @@ from app.routers.growth_guide import router as growth_guide_router
 from app.routers.soil_advisory import router as soil_advisory_router
 from app.routers.weather import router as weather_router
 from app.routers.market import router as market_router
+from app.routers.i18n import router as i18n_router
 
 __all__ = [
     "auth_router",
@@ -20,4 +21,5 @@ __all__ = [
     "soil_advisory_router",
     "weather_router",
     "market_router",
+    "i18n_router",
 ]

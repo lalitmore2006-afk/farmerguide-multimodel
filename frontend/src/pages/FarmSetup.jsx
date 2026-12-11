@@ -3,10 +3,12 @@ import { useNavigate } from 'react-router-dom';
 import { useFarmStore } from '../store/useFarmStore';
 import toast from 'react-hot-toast';
 import { FiMapPin, FiSave, FiPlus, FiCheck } from 'react-icons/fi';
+import { Tx, useT } from '../i18n';
 
 export const FarmSetup = () => {
   const { farms, activeFarm, createFarm, setActiveFarm, loading } = useFarmStore();
   const navigate = useNavigate();
+  const t = useT();
 
   const [formData, setFormData] = useState({
     name: '',
@@ -32,7 +34,7 @@ export const FarmSetup = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.name) {
-      toast.error('Please provide a name for your farm.');
+      toast.error(t('farm.nameRequired'));
       return;
     }
 
@@ -51,7 +53,7 @@ export const FarmSetup = () => {
 
     const res = await createFarm(payload);
     if (res.success) {
-      toast.success('Farm profile configured successfully!');
+      toast.success(t('farm.saved'));
       navigate('/');
     } else {
       toast.error(res.message);
@@ -62,11 +64,10 @@ export const FarmSetup = () => {
     <div className="page-content" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
       <div>
         <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 800 }}>
-          Farm Profiles & Soil Health Parameters
+          {t('farm.title')}
         </h1>
         <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', marginTop: '4px' }}>
-          Configuring your soil and farm profile allows AgriMind AI to provide hyper-accurate crop recommendations, 
-          fertilizer schedules, and irrigation intelligence.
+          {t('farm.intro')}
         </p>
       </div>
 
@@ -74,7 +75,7 @@ export const FarmSetup = () => {
       {farms.length > 0 && (
         <div className="card">
           <h2 style={{ fontSize: 'var(--text-base)', fontWeight: 700, marginBottom: 'var(--space-3)' }}>
-            Your Configured Farms
+            {t('farm.yourFarms')}
           </h2>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 'var(--space-3)' }}>
             {farms.map((f) => {
@@ -98,15 +99,15 @@ export const FarmSetup = () => {
                     <span style={{ fontWeight: 700, fontSize: 'var(--text-sm)' }}>{f.name}</span>
                     {isSelected && (
                       <span className="badge badge-success" style={{ display: 'flex', alignItems: 'center', gap: '2px' }}>
-                        <FiCheck /> Active
+                        <FiCheck /> {t('farm.active')}
                       </span>
                     )}
                   </div>
                   <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>
-                    {f.district ? `${f.district}, ${f.state || ''}` : 'Location unlisted'} • {f.area_acres || 0} Acres
+                    {f.district ? `${f.district}, ${f.state || ''}` : t('farm.locationUnlisted')} • {t('farm.acres', { n: f.area_acres || 0 })}
                   </div>
                   <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)' }}>
-                    Soil: {f.soil_type || 'Unknown'} (pH: {f.soil_ph || 'N/A'})
+                    {t('farm.soilLine')} {f.soil_type ? <Tx>{f.soil_type}</Tx> : t('farm.unknown')} (pH: {f.soil_ph || t('farm.na')})
                   </div>
                 </div>
               );
@@ -119,7 +120,7 @@ export const FarmSetup = () => {
       <div className="card">
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 'var(--space-4)' }}>
           <FiPlus style={{ color: 'var(--primary-500)', fontSize: '1.25rem' }} />
-          <h2 style={{ fontSize: 'var(--text-lg)', fontWeight: 700 }}>Add New Farm Profile</h2>
+          <h2 style={{ fontSize: 'var(--text-lg)', fontWeight: 700 }}>{t('farm.addTitle')}</h2>
         </div>
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
@@ -128,17 +129,17 @@ export const FarmSetup = () => {
           {/* General Information */}
           <div>
             <h3 style={{ fontSize: 'var(--text-sm)', fontWeight: 700, color: 'var(--primary-500)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-3)' }}>
-              1. General Details
+              {t('farm.sectionGeneral')}
             </h3>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 'var(--space-4)' }}>
               <div className="input-group">
-                <label className="input-label" htmlFor="name">Farm Name *</label>
+                <label className="input-label" htmlFor="name">{t('farm.farmName')}</label>
                 <input
                   id="name"
                   name="name"
                   type="text"
                   className="input"
-                  placeholder="e.g. Green Valley Plot #1"
+                  placeholder={t('farm.egFarmName')}
                   value={formData.name}
                   onChange={handleChange}
                   required
@@ -147,7 +148,7 @@ export const FarmSetup = () => {
               </div>
 
               <div className="input-group">
-                <label className="input-label" htmlFor="area_acres">Farm Area (Acres)</label>
+                <label className="input-label" htmlFor="area_acres">{t('farm.area')}</label>
                 <input
                   id="area_acres"
                   name="area_acres"
@@ -155,20 +156,20 @@ export const FarmSetup = () => {
                   step="0.1"
                   min="0"
                   className="input"
-                  placeholder="e.g. 5.5"
+                  placeholder={t('farm.eg', { value: '5.5' })}
                   value={formData.area_acres}
                   onChange={handleChange}
                 />
               </div>
 
               <div className="input-group">
-                <label className="input-label" htmlFor="district">District / Region</label>
+                <label className="input-label" htmlFor="district">{t('farm.district')}</label>
                 <input
                   id="district"
                   name="district"
                   type="text"
                   className="input"
-                  placeholder="e.g. Nashik"
+                  placeholder={t('farm.eg', { value: 'Nashik' })}
                   value={formData.district}
                   onChange={handleChange}
                   maxLength={100}
@@ -176,13 +177,13 @@ export const FarmSetup = () => {
               </div>
 
               <div className="input-group">
-                <label className="input-label" htmlFor="state">State</label>
+                <label className="input-label" htmlFor="state">{t('farm.state')}</label>
                 <input
                   id="state"
                   name="state"
                   type="text"
                   className="input"
-                  placeholder="e.g. Maharashtra"
+                  placeholder={t('farm.eg', { value: 'Maharashtra' })}
                   value={formData.state}
                   onChange={handleChange}
                   maxLength={100}
@@ -194,27 +195,27 @@ export const FarmSetup = () => {
           {/* Soil Parameters */}
           <div>
             <h3 style={{ fontSize: 'var(--text-sm)', fontWeight: 700, color: 'var(--primary-500)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-3)' }}>
-              2. Soil Health & Chemistry (From Soil Health Card or Lab Test)
+              {t('farm.sectionSoil')}
             </h3>
             <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)', marginBottom: 'var(--space-3)' }}>
-              Optional. Leave a value blank if you have no soil test; AgriMind will then say the advice uses standard values.
+              {t('farm.soilOptional')}
             </p>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 'var(--space-4)' }}>
               <div className="input-group">
-                <label className="input-label" htmlFor="soil_type">Soil Type</label>
+                <label className="input-label" htmlFor="soil_type">{t('farm.soilType')}</label>
                 <select id="soil_type" name="soil_type" className="input" value={formData.soil_type} onChange={handleChange}>
-                  <option value="">Not known</option>
-                  <option value="Black Soil">Black Cotton Soil</option>
-                  <option value="Red Soil">Red Soil</option>
-                  <option value="Alluvial Soil">Alluvial Soil</option>
-                  <option value="Clay Loam">Clay Loam</option>
-                  <option value="Sandy Loam">Sandy Loam</option>
-                  <option value="Laterite Soil">Laterite Soil</option>
+                  <option value="">{t('farm.notKnown')}</option>
+                  <option value="Black Soil">{t('farm.soils.black')}</option>
+                  <option value="Red Soil">{t('farm.soils.red')}</option>
+                  <option value="Alluvial Soil">{t('farm.soils.alluvial')}</option>
+                  <option value="Clay Loam">{t('farm.soils.clayLoam')}</option>
+                  <option value="Sandy Loam">{t('farm.soils.sandyLoam')}</option>
+                  <option value="Laterite Soil">{t('farm.soils.laterite')}</option>
                 </select>
               </div>
 
               <div className="input-group">
-                <label className="input-label" htmlFor="soil_ph">Soil pH (0 - 14)</label>
+                <label className="input-label" htmlFor="soil_ph">{t('farm.soilPh')}</label>
                 <input
                   id="soil_ph"
                   name="soil_ph"
@@ -224,13 +225,13 @@ export const FarmSetup = () => {
                   max="14"
                   className="input"
                   value={formData.soil_ph}
-                  placeholder="e.g. 6.8"
+                  placeholder={t('farm.eg', { value: '6.8' })}
                   onChange={handleChange}
                 />
               </div>
 
               <div className="input-group">
-                <label className="input-label" htmlFor="nitrogen">Nitrogen (N) kg/ha</label>
+                <label className="input-label" htmlFor="nitrogen">{t('farm.nitrogen')}</label>
                 <input
                   id="nitrogen"
                   name="nitrogen"
@@ -239,13 +240,13 @@ export const FarmSetup = () => {
                   min="0"
                   className="input"
                   value={formData.nitrogen}
-                  placeholder="e.g. 240"
+                  placeholder={t('farm.eg', { value: '240' })}
                   onChange={handleChange}
                 />
               </div>
 
               <div className="input-group">
-                <label className="input-label" htmlFor="phosphorus">Phosphorus (P) kg/ha</label>
+                <label className="input-label" htmlFor="phosphorus">{t('farm.phosphorus')}</label>
                 <input
                   id="phosphorus"
                   name="phosphorus"
@@ -254,13 +255,13 @@ export const FarmSetup = () => {
                   min="0"
                   className="input"
                   value={formData.phosphorus}
-                  placeholder="e.g. 15"
+                  placeholder={t('farm.eg', { value: '15' })}
                   onChange={handleChange}
                 />
               </div>
 
               <div className="input-group">
-                <label className="input-label" htmlFor="potassium">Potassium (K) kg/ha</label>
+                <label className="input-label" htmlFor="potassium">{t('farm.potassium')}</label>
                 <input
                   id="potassium"
                   name="potassium"
@@ -269,13 +270,13 @@ export const FarmSetup = () => {
                   min="0"
                   className="input"
                   value={formData.potassium}
-                  placeholder="e.g. 180"
+                  placeholder={t('farm.eg', { value: '180' })}
                   onChange={handleChange}
                 />
               </div>
 
               <div className="input-group">
-                <label className="input-label" htmlFor="organic_carbon">Organic Carbon (%)</label>
+                <label className="input-label" htmlFor="organic_carbon">{t('farm.organicCarbon')}</label>
                 <input
                   id="organic_carbon"
                   name="organic_carbon"
@@ -284,7 +285,7 @@ export const FarmSetup = () => {
                   min="0"
                   className="input"
                   value={formData.organic_carbon}
-                  placeholder="e.g. 0.5"
+                  placeholder={t('farm.eg', { value: '0.5' })}
                   onChange={handleChange}
                 />
               </div>
@@ -294,29 +295,29 @@ export const FarmSetup = () => {
           {/* Water & Irrigation */}
           <div>
             <h3 style={{ fontSize: 'var(--text-sm)', fontWeight: 700, color: 'var(--primary-500)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 'var(--space-3)' }}>
-              3. Water & Irrigation System
+              {t('farm.sectionWater')}
             </h3>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 'var(--space-4)' }}>
               <div className="input-group">
-                <label className="input-label" htmlFor="water_source">Primary Water Source</label>
+                <label className="input-label" htmlFor="water_source">{t('farm.waterSource')}</label>
                 <select id="water_source" name="water_source" className="input" value={formData.water_source} onChange={handleChange}>
-                  <option value="">Not specified</option>
-                  <option value="Borewell">Borewell</option>
-                  <option value="Open Well">Open Well</option>
-                  <option value="Canal">Canal Irrigation</option>
-                  <option value="River/Stream">River / Stream</option>
-                  <option value="Rainfed">Rainfed Only</option>
+                  <option value="">{t('farm.notSpecified')}</option>
+                  <option value="Borewell">{t('farm.water.borewell')}</option>
+                  <option value="Open Well">{t('farm.water.openWell')}</option>
+                  <option value="Canal">{t('farm.water.canal')}</option>
+                  <option value="River/Stream">{t('farm.water.river')}</option>
+                  <option value="Rainfed">{t('farm.water.rainfedOnly')}</option>
                 </select>
               </div>
 
               <div className="input-group">
-                <label className="input-label" htmlFor="irrigation_type">Irrigation Method</label>
+                <label className="input-label" htmlFor="irrigation_type">{t('farm.irrigationMethod')}</label>
                 <select id="irrigation_type" name="irrigation_type" className="input" value={formData.irrigation_type} onChange={handleChange}>
-                  <option value="">Not specified</option>
-                  <option value="Drip">Drip Irrigation (Micro-irrigation)</option>
-                  <option value="Sprinkler">Sprinkler Irrigation</option>
-                  <option value="Flood">Flood / Furrow Irrigation</option>
-                  <option value="Rainfed">Rainfed</option>
+                  <option value="">{t('farm.notSpecified')}</option>
+                  <option value="Drip">{t('farm.irrigation.drip')}</option>
+                  <option value="Sprinkler">{t('farm.irrigation.sprinkler')}</option>
+                  <option value="Flood">{t('farm.irrigation.flood')}</option>
+                  <option value="Rainfed">{t('farm.irrigation.rainfed')}</option>
                 </select>
               </div>
             </div>
@@ -328,7 +329,7 @@ export const FarmSetup = () => {
               className="btn btn-primary btn-lg"
               disabled={loading}
             >
-              {loading ? <span className="spinner" /> : <><FiSave /> Save Farm Profile</>}
+              {loading ? <span className="spinner" /> : <><FiSave /> {t('farm.save')}</>}
             </button>
           </div>
         </form>

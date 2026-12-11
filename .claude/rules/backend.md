@@ -22,6 +22,7 @@ paths:
 | growth_guide.py | `/growth-guide` | all (router-level) | POST schedule, GET crops, GET `/{crop_name}` |
 | soil_advisory.py | `/soil` | all (router-level) | POST advisory, GET benchmarks / crops / fertilizers |
 | weather.py | `/weather` | all; rate limited per user | GET `forecast?farm_id=` (defaults to the first farm with a location; 404 no farm, 409 farm has no location, 503 service unavailable or rate limited) |
+| i18n.py | `/i18n` | all; rate limited per user (`RATE_LIMIT_TRANSLATE`) | POST `translate` (`{language: hi\|mr, texts: 1–60 strings ≤4000 chars}` → `{language, translations: [string\|null], status: ok\|partial\|unavailable, cached}`; null = could not be translated safely, show the English) |
 | market.py | `/market` | all; `prices` rate limited per user | GET `status` (`{configured, source}`), GET `prices?commodity&state&district&market` (200 for `ok`/`no_data`, 422 invalid input, 503 not configured or unavailable) |
 
 Authenticated routes scope every query to the current user, for example `Farm.owner_id == current_user.id` and `ChatSession.user_id == current_user.id`. New endpoints must do the same.

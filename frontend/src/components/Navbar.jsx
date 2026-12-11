@@ -3,13 +3,16 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useAuthStore } from '../store/useAuthStore';
 import { useFarmStore } from '../store/useFarmStore';
 import { 
-  FiSun, FiMoon, FiLogOut, FiUser, FiGlobe, 
-  FiMapPin, FiPlusCircle, FiChevronDown 
+  FiSun, FiMoon, FiLogOut, FiUser,
+  FiMapPin, FiPlusCircle, FiChevronDown
 } from 'react-icons/fi';
 import { RiPlantLine } from 'react-icons/ri';
+import { LanguageSwitcher } from './LanguageSwitcher';
+import { useT } from '../i18n';
 
 export const Navbar = () => {
   const navigate = useNavigate();
+  const t = useT();
   const { user, logout } = useAuthStore();
   const { farms, activeFarm, setActiveFarm } = useFarmStore();
   
@@ -98,7 +101,7 @@ export const Navbar = () => {
               style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}
             >
               <FiMapPin style={{ color: 'var(--primary-500)' }} />
-              <span>{activeFarm ? activeFarm.name : 'No Farm Setup'}</span>
+              <span>{activeFarm ? activeFarm.name : t('nav.noFarm')}</span>
               <FiChevronDown />
             </button>
 
@@ -119,7 +122,7 @@ export const Navbar = () => {
                 }}
               >
                 <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)', padding: 'var(--space-2)' }}>
-                  YOUR FARMS
+                  {t('nav.yourFarms')}
                 </div>
                 {farms.map((f) => (
                   <button
@@ -143,7 +146,7 @@ export const Navbar = () => {
                     }}
                   >
                     <span>{f.name}</span>
-                    {f.area_acres && <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)' }}>{f.area_acres} ac</span>}
+                    {f.area_acres && <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)' }}>{f.area_acres} {t('nav.acresShort')}</span>}
                   </button>
                 ))}
                 <div style={{ borderTop: '1px solid var(--border-primary)', margin: 'var(--space-2) 0' }} />
@@ -165,7 +168,7 @@ export const Navbar = () => {
                     fontWeight: 600,
                   }}
                 >
-                  <FiPlusCircle /> Add New Farm
+                  <FiPlusCircle /> {t('nav.addFarm')}
                 </button>
               </div>
             )}
@@ -175,27 +178,15 @@ export const Navbar = () => {
 
       {/* Right Controls */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
-        {/* Language Badge */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 'var(--space-1)',
-          padding: '4px 10px',
-          borderRadius: 'var(--radius-full)',
-          backgroundColor: 'var(--bg-tertiary)',
-          fontSize: 'var(--text-xs)',
-          color: 'var(--text-secondary)'
-        }}>
-          <FiGlobe />
-          <span>{user?.language_pref?.toUpperCase() || 'EN'}</span>
-        </div>
+        {/* Language selector (saved to the profile) */}
+        <LanguageSwitcher />
 
         {/* Theme Toggle */}
         <button
           onClick={toggleTheme}
           className="btn-icon btn-ghost"
-          aria-label="Toggle theme"
-          title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+          aria-label={t('nav.toggleTheme')}
+          title={theme === 'dark' ? t('nav.switchToLight') : t('nav.switchToDark')}
         >
           {theme === 'dark' ? <FiSun style={{ color: 'var(--accent-400)' }} /> : <FiMoon />}
         </button>
@@ -227,16 +218,16 @@ export const Navbar = () => {
             <button
               onClick={handleLogout}
               className="btn btn-ghost btn-sm"
-              title="Sign Out"
+              title={t('nav.signOut')}
               style={{ color: 'var(--danger-500)' }}
             >
               <FiLogOut />
-              <span>Logout</span>
+              <span>{t('nav.logout')}</span>
             </button>
           </div>
         ) : (
           <Link to="/login" className="btn btn-primary btn-sm">
-            Sign In
+            {t('nav.signIn')}
           </Link>
         )}
       </div>

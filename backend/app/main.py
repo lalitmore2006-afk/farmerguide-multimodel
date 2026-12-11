@@ -4,6 +4,7 @@ FastAPI application with CORS, routers, and startup initialization.
 """
 
 import math
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, status
@@ -18,12 +19,12 @@ from app.config import (
 )
 from app.database import init_db
 from app.integrations import mandi
-from app.ml.knowledge_base import startup_status_line as knowledge_status_line
+from app.ml.knowledge_base import startup_status_line as knowledge_status_line, warm_up as knowledge_warm_up
 from app.ml.llm_provider import llm_service
 from app.routers import (
     auth_router, farm_router, chat_router,
     disease_router, crop_router, treatment_router, growth_guide_router,
-    soil_advisory_router, weather_router, market_router
+    soil_advisory_router, weather_router, market_router, i18n_router
 )
 
 
@@ -56,6 +57,8 @@ async def lifespan(app: FastAPI):
     else:
         print("ℹ️ Live mandi prices: not configured (set DATA_GOV_IN_API_KEY, a free key from data.gov.in)")
     print(knowledge_status_line())
+    # Load the document-search model in the background, so the first chat question is not slowed by it.
+    threading.Thread(target=knowledge_warm_up, name="knowledge-warm-up", daemon=True).start()
     if SECRET_KEY_IS_EPHEMERAL:
         print(f"⚠️ SECRET_KEY is missing, a known default or shorter than {MIN_SECRET_KEY_LENGTH} characters: "
               "using a random key for this run, so everyone must sign in again after each restart. "
@@ -128,6 +131,7 @@ app.include_router(growth_guide_router, prefix=API_V1_PREFIX)
 app.include_router(soil_advisory_router, prefix=API_V1_PREFIX)
 app.include_router(weather_router, prefix=API_V1_PREFIX)
 app.include_router(market_router, prefix=API_V1_PREFIX)
+app.include_router(i18n_router, prefix=API_V1_PREFIX)
 
 
 # ─── Health Check ─────────────────────────────────────────────────────────────

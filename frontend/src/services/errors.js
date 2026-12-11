@@ -8,7 +8,31 @@
 //   parts, e.g. "Area acres: Input should be greater than or equal to 0".
 // - Anything else (network error, timeout, empty or unexpected body) returns `fallback`.
 
-const DEFAULT_FALLBACK = 'Something went wrong. Please try again.';
+import en from '../i18n/locales/en';
+import hi from '../i18n/locales/hi';
+import mr from '../i18n/locales/mr';
+
+const DEFAULT_FALLBACK = en.errors.generic;
+
+// Known English messages (sign-in errors from the server, which come before a translation is possible,
+// and the fallbacks the stores pass in) shown in the app language from the hand-written dictionaries.
+// Other server messages are translated by the api.js response interceptor.
+const LOCALES = { hi, mr };
+const KNOWN = new Map(Object.entries(en.errors).map(([key, text]) => [text, key]));
+const currentLanguage = () => {
+  try {
+    const user = JSON.parse(localStorage.getItem('agrimind_user') || 'null');
+    if (user?.language_pref) return user.language_pref;
+  } catch {
+    // fall through
+  }
+  return localStorage.getItem('agrimind_lang') || 'en';
+};
+const localize = (message) => {
+  const key = KNOWN.get(message);
+  const locale = LOCALES[currentLanguage()];
+  return (key && locale?.errors?.[key]) || message;
+};
 
 // Show at most this many validation problems in one message; the rest are only counted.
 const MAX_ISSUES = 3;
@@ -33,7 +57,9 @@ const describeIssue = (issue) => {
   return label ? `${label}: ${msg}` : msg;
 };
 
-export const getErrorMessage = (err, fallback = DEFAULT_FALLBACK) => {
+export const getErrorMessage = (err, fallback = DEFAULT_FALLBACK) => localize(describeError(err, fallback));
+
+const describeError = (err, fallback) => {
   const detail = err?.response?.data?.detail;
   if (typeof detail === 'string') return detail.trim() ? detail : fallback;
 

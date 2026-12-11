@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import api from '../services/api';
 import toast from 'react-hot-toast';
 import { getErrorMessage } from '../services/errors';
@@ -7,8 +7,19 @@ import {
   FiDroplet, FiClock, FiCheck, FiInfo, FiLayers, FiAlertOctagon 
 } from 'react-icons/fi';
 import { RiMedicineBottleLine, RiPlantLine, RiLeafLine } from 'react-icons/ri';
+import { useT, useTx } from '../i18n';
+
+// Official status wording (banned-list / safety check) -> hand-written category key.
+const STATUS_CATEGORY = [
+  [/^banned/i, 'banned'],
+  [/^restricted/i, 'restricted'],
+  [/^refused/i, 'refused'],
+  [/^withdrawn/i, 'withdrawn'],
+  [/^approved/i, 'approved'],
+];
 
 export const TreatmentAdvisor = () => {
+  const t = useT();
   const [formData, setFormData] = useState({
     crop: 'Tomato',
     disease_or_pest: 'Early Blight',
@@ -34,7 +45,7 @@ export const TreatmentAdvisor = () => {
       const res = await api.post('/treatment/recommend', dataToSend);
       setPrescription(res.data);
     } catch (err) {
-      toast.error(getErrorMessage(err, 'Failed to generate treatment prescription'));
+      toast.error(getErrorMessage(err, t('treatment.loadFailed')));
     } finally {
       setLoading(false);
     }
@@ -64,10 +75,37 @@ export const TreatmentAdvisor = () => {
       const res = await api.post('/treatment/safety-check', { chemical_name: safetyQuery });
       setSafetyResult(res.data);
     } catch (err) {
-      toast.error(getErrorMessage(err, 'Safety verification failed.'));
+      toast.error(getErrorMessage(err, t('treatment.safetyFailed')));
     } finally {
       setCheckingSafety(false);
     }
+  };
+
+  // Engine text (statuses, reasons, alerts, precautions, PPE rules) translated in one batch.
+  // Chemical names, doses and FRAC codes stay as printed.
+  const engineTexts = useMemo(() => {
+    const list = [];
+    if (showBannedModal) for (const item of bannedList) list.push(item.status, item.reason);
+    if (safetyResult) list.push(safetyResult.status, safetyResult.reason);
+    if (prescription) {
+      list.push(prescription.crop, ...(prescription.safety_alerts || []), ...(prescription.general_ppe || []));
+      const c = prescription.chemical_remedy;
+      if (c) list.push(c.type, c.precautions);
+      const o = prescription.organic_remedy;
+      if (o) list.push(o.safety_category, o.type, o.benefits);
+    }
+    return list.map((x) => x ?? '');
+  }, [showBannedModal, bannedList, safetyResult, prescription]);
+  const engineOut = useTx(engineTexts);
+  const txMap = new Map(engineTexts.map((x, i) => [x, engineOut[i]]));
+  const tx = (x) => (x ? txMap.get(x) ?? x : x);
+  // Legal status: a hand-written category in the app language, then the official English wording
+  // (safety statements are never machine translated).
+  const statusText = (status) => {
+    const key = STATUS_CATEGORY.find(([re]) => re.test(status || ''))?.[1];
+    if (!key) return tx(status);
+    const label = t(`treatment.statusCategory.${key}`);
+    return label === status ? status : `${label} — ${status}`;
   };
 
   return (
@@ -76,16 +114,16 @@ export const TreatmentAdvisor = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-            <span className="badge badge-success">Decision Engine 3 Active</span>
+            <span className="badge badge-success">{t('treatment.badge')}</span>
             <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>
-              CIBRC Approved Whitelist • Banned Chemical Guardrails
+              {t('treatment.tagline')}
             </span>
           </div>
           <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 800, marginTop: 'var(--space-1)' }}>
-            Pesticide & Disease Treatment Engine
+            {t('treatment.title')}
           </h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', marginTop: '4px' }}>
-            Prescribes certified chemical and bio-organic remedies, calculates sprayer tank dosages, and alerts against banned substances.
+            {t('treatment.subtitle')}
           </p>
         </div>
 
@@ -94,7 +132,7 @@ export const TreatmentAdvisor = () => {
           className="btn btn-secondary btn-sm"
           style={{ color: 'var(--danger-500)', border: '1px solid rgba(239, 68, 68, 0.3)' }}
         >
-          <FiAlertOctagon /> {showBannedModal ? 'Hide Banned List' : 'View Prohibited Chemicals'}
+          <FiAlertOctagon /> {showBannedModal ? t('treatment.hideBanned') : t('treatment.viewBanned')}
         </button>
       </div>
 
@@ -103,19 +141,19 @@ export const TreatmentAdvisor = () => {
         <div className="card animate-fade-in" style={{ backgroundColor: 'rgba(239, 68, 68, 0.05)', border: '1px solid var(--danger-500)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-3)' }}>
             <h2 style={{ fontSize: 'var(--text-base)', fontWeight: 700, color: 'var(--danger-500)', display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-              <FiAlertOctagon /> Banned / Severely Restricted Agro-Chemicals Guardrail List
+              <FiAlertOctagon /> {t('treatment.bannedTitle')}
             </h2>
-            <button onClick={() => setShowBannedModal(false)} className="btn btn-ghost btn-sm">Close</button>
+            <button onClick={() => setShowBannedModal(false)} className="btn btn-ghost btn-sm">{t('treatment.close')}</button>
           </div>
           <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)', marginBottom: 'var(--space-3)' }}>
-            AgriMind AI enforces strict ethical safety filters. These dangerous substances are prohibited to prevent crop destruction, human poisoning, and soil sterilization:
+            {t('treatment.bannedIntro')}
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 'var(--space-3)' }}>
             {bannedList.map((item, i) => (
               <div key={i} style={{ padding: 'var(--space-3)', backgroundColor: 'var(--bg-card)', borderRadius: 'var(--radius-md)', border: '1px solid rgba(239, 68, 68, 0.2)' }}>
                 <div style={{ fontWeight: 700, fontSize: 'var(--text-sm)', color: 'var(--danger-500)' }}>{item.chemical}</div>
-                <div style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--text-primary)', marginTop: '2px' }}>{item.status}</div>
-                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)', marginTop: '4px', lineHeight: 1.4 }}>{item.reason}</div>
+                <div style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--text-primary)', marginTop: '2px' }}>{statusText(item.status)}</div>
+                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)', marginTop: '4px', lineHeight: 1.4 }}>{tx(item.reason)}</div>
               </div>
             ))}
           </div>
@@ -129,61 +167,61 @@ export const TreatmentAdvisor = () => {
           <div className="card">
             <h2 style={{ fontSize: 'var(--text-base)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 'var(--space-4)' }}>
               <RiMedicineBottleLine style={{ color: 'var(--primary-500)' }} />
-              Diagnosis to Treatment Matcher
+              {t('treatment.matcher')}
             </h2>
 
             <form onSubmit={(e) => { e.preventDefault(); fetchPrescription(); }} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
               <div className="input-group">
-                <label className="input-label" htmlFor="crop">Target Crop</label>
+                <label className="input-label" htmlFor="crop">{t('treatment.targetCrop')}</label>
                 <select id="crop" name="crop" className="input" value={formData.crop} onChange={handleFormChange}>
-                  <option value="Tomato">Tomato</option>
-                  <option value="Potato">Potato</option>
-                  <option value="Apple">Apple</option>
-                  <option value="Grape">Grape</option>
-                  <option value="Bell Pepper">Bell Pepper (Chilli)</option>
-                  <option value="Corn (Maize)">Corn (Maize)</option>
-                  <option value="Pomegranate">Pomegranate</option>
-                  <option value="Citrus">Citrus (Orange)</option>
-                  <option value="Cotton">Cotton</option>
-                  <option value="Rice">Rice (Paddy)</option>
+                  <option value="Tomato">{t('treatment.crops.tomato')}</option>
+                  <option value="Potato">{t('treatment.crops.potato')}</option>
+                  <option value="Apple">{t('treatment.crops.apple')}</option>
+                  <option value="Grape">{t('treatment.crops.grape')}</option>
+                  <option value="Bell Pepper">{t('treatment.crops.pepper')}</option>
+                  <option value="Corn (Maize)">{t('treatment.crops.corn')}</option>
+                  <option value="Pomegranate">{t('treatment.crops.pomegranate')}</option>
+                  <option value="Citrus">{t('treatment.crops.citrus')}</option>
+                  <option value="Cotton">{t('treatment.crops.cotton')}</option>
+                  <option value="Rice">{t('treatment.crops.rice')}</option>
                 </select>
               </div>
 
               <div className="input-group">
-                <label className="input-label" htmlFor="disease_or_pest">Pathogen or Pest</label>
+                <label className="input-label" htmlFor="disease_or_pest">{t('treatment.pathogen')}</label>
                 <select id="disease_or_pest" name="disease_or_pest" className="input" value={formData.disease_or_pest} onChange={handleFormChange}>
-                  <option value="Early Blight">Early Blight</option>
-                  <option value="Late Blight">Late Blight (Emergency)</option>
-                  <option value="Bacterial Spot">Bacterial Spot</option>
-                  <option value="Powdery Mildew">Powdery Mildew</option>
-                  <option value="Two-Spotted Spider Mites">Two-Spotted Spider Mites</option>
-                  <option value="Whiteflies">Whiteflies (TYLCV vector)</option>
-                  <option value="Black Rot">Black Rot</option>
-                  <option value="Apple Scab">Apple Scab</option>
-                  <option value="Septoria Leaf Spot">Septoria Leaf Spot</option>
+                  <option value="Early Blight">{t('treatment.pests.earlyBlight')}</option>
+                  <option value="Late Blight">{t('treatment.pests.lateBlight')}</option>
+                  <option value="Bacterial Spot">{t('treatment.pests.bacterialSpot')}</option>
+                  <option value="Powdery Mildew">{t('treatment.pests.powderyMildew')}</option>
+                  <option value="Two-Spotted Spider Mites">{t('treatment.pests.spiderMites')}</option>
+                  <option value="Whiteflies">{t('treatment.pests.whiteflies')}</option>
+                  <option value="Black Rot">{t('treatment.pests.blackRot')}</option>
+                  <option value="Apple Scab">{t('treatment.pests.appleScab')}</option>
+                  <option value="Septoria Leaf Spot">{t('treatment.pests.septoria')}</option>
                 </select>
               </div>
 
               <div className="input-group">
-                <label className="input-label" htmlFor="growth_stage">Current Growth Stage</label>
+                <label className="input-label" htmlFor="growth_stage">{t('treatment.stage')}</label>
                 <select id="growth_stage" name="growth_stage" className="input" value={formData.growth_stage} onChange={handleFormChange}>
-                  <option value="Seedling / Nursery">Seedling / Nursery</option>
-                  <option value="Vegetative">Vegetative Growth</option>
-                  <option value="Flowering">Flowering / Bloom (Pollinators Active)</option>
-                  <option value="Fruiting">Fruiting / Pod Development</option>
-                  <option value="Near Harvest">Near Harvest / Maturity (Residue Critical)</option>
+                  <option value="Seedling / Nursery">{t('treatment.stages.seedling')}</option>
+                  <option value="Vegetative">{t('treatment.stages.vegetative')}</option>
+                  <option value="Flowering">{t('treatment.stages.flowering')}</option>
+                  <option value="Fruiting">{t('treatment.stages.fruiting')}</option>
+                  <option value="Near Harvest">{t('treatment.stages.nearHarvest')}</option>
                 </select>
               </div>
 
               <div className="input-group">
                 <label className="input-label" htmlFor="tank_capacity_litres">
-                  Sprayer Tank Capacity: <strong>{formData.tank_capacity_litres} Litres</strong>
+                  {t('treatment.tankCapacity')} <strong>{t('treatment.litres', { n: formData.tank_capacity_litres })}</strong>
                 </label>
                 <select id="tank_capacity_litres" name="tank_capacity_litres" className="input" value={formData.tank_capacity_litres} onChange={handleFormChange}>
-                  <option value={15}>15 Litres (Standard Backpack Knapsack)</option>
-                  <option value={20}>20 Litres (Large Battery Sprayer)</option>
-                  <option value={100}>100 Litres (Power / Trolley Sprayer)</option>
-                  <option value={200}>200 Litres (Tractor-Mounted Barrel)</option>
+                  <option value={15}>{t('treatment.tanks.t15')}</option>
+                  <option value={20}>{t('treatment.tanks.t20')}</option>
+                  <option value={100}>{t('treatment.tanks.t100')}</option>
+                  <option value={200}>{t('treatment.tanks.t200')}</option>
                 </select>
               </div>
 
@@ -193,7 +231,7 @@ export const TreatmentAdvisor = () => {
                 disabled={loading}
                 style={{ width: '100%', marginTop: 'var(--space-2)' }}
               >
-                {loading ? <span className="spinner" /> : <><RiMedicineBottleLine /> Calculate Dosage & Remedy</>}
+                {loading ? <span className="spinner" /> : <><RiMedicineBottleLine /> {t('treatment.calculate')}</>}
               </button>
             </form>
           </div>
@@ -202,22 +240,23 @@ export const TreatmentAdvisor = () => {
           <div className="card">
             <h3 style={{ fontSize: 'var(--text-sm)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 'var(--space-2)' }}>
               <FiShield style={{ color: 'var(--primary-500)' }} />
-              Quick Chemical Safety Check
+              {t('treatment.safetyTitle')}
             </h3>
             <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)', marginBottom: 'var(--space-3)' }}>
-              Enter any pesticide brand or chemical to verify if it is banned or certified in India:
+              {t('treatment.safetyHint')}
             </p>
 
             <form onSubmit={handleSafetyCheck} style={{ display: 'flex', gap: 'var(--space-2)' }}>
               <input
                 type="text"
                 className="input"
-                placeholder="e.g. Endosulfan, Mancozeb"
+                placeholder={t('treatment.safetyPlaceholder')}
+                aria-label={t('treatment.safetyTitle')}
                 value={safetyQuery}
                 onChange={(e) => setSafetyQuery(e.target.value)}
                 style={{ fontSize: 'var(--text-xs)' }}
               />
-              <button type="submit" className="btn btn-secondary btn-sm" disabled={checkingSafety}>
+              <button type="submit" className="btn btn-secondary btn-sm" disabled={checkingSafety} title={t('treatment.safetySearch')} aria-label={t('treatment.safetySearch')}>
                 <FiSearch />
               </button>
             </form>
@@ -232,11 +271,11 @@ export const TreatmentAdvisor = () => {
                 fontSize: 'var(--text-xs)'
               }}>
                 <div style={{ fontWeight: 700, color: safetyResult.is_banned ? 'var(--danger-500)' : 'var(--primary-500)' }}>
-                  {safetyResult.chemical}: {safetyResult.status}
+                  {safetyResult.chemical}: {statusText(safetyResult.status)}
                 </div>
                 {safetyResult.reason && (
                   <div style={{ marginTop: '2px', color: 'var(--text-secondary)' }}>
-                    {safetyResult.reason}
+                    {tx(safetyResult.reason)}
                   </div>
                 )}
               </div>
@@ -265,7 +304,7 @@ export const TreatmentAdvisor = () => {
                       fontWeight: 500,
                     }}
                   >
-                    {alert}
+                    {tx(alert)}
                   </div>
                 ))}
               </div>
@@ -274,10 +313,8 @@ export const TreatmentAdvisor = () => {
             {/* No matching product: never show the list's default chemical as if it were a prescription */}
             {prescription.match_found === false && (
               <div className="card" role="status" style={{ border: '1px solid var(--accent-500)', fontSize: 'var(--text-sm)', lineHeight: 1.6 }}>
-                <strong>No approved chemical in AgriMind's reference matches “{prescription.disease}”.</strong>{' '}
-                No chemical or dose is given. Type the full disease or pest name (for example “Early Blight”,
-                “Powdery Mildew” or “Whiteflies”). Do not guess a chemical. If a spray is needed, ask your local
-                Krishi Vigyan Kendra (KVK) or agriculture officer.
+                <strong>{t('treatment.noMatch', { disease: prescription.disease })}</strong>{' '}
+                {t('treatment.noMatchHelp')}
               </div>
             )}
 
@@ -286,8 +323,7 @@ export const TreatmentAdvisor = () => {
                 padding: 'var(--space-3)', borderRadius: 'var(--radius-md)', backgroundColor: 'rgba(245, 158, 11, 0.1)',
                 border: '1px solid var(--accent-500)', color: 'var(--accent-700)', fontSize: 'var(--text-xs)', lineHeight: 1.5, fontWeight: 500,
               }}>
-                ⚠️ AgriMind's record for {prescription.chemical_remedy.name} does not list {prescription.crop}.
-                Use it only if the product label lists this crop; otherwise consult your local KVK.
+                {t('treatment.cropNotListed', { chemical: prescription.chemical_remedy.name, crop: tx(prescription.crop) })}
               </div>
             )}
 
@@ -296,17 +332,17 @@ export const TreatmentAdvisor = () => {
             <div className="card" style={{ border: '1px solid var(--border-focus)', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
                 <div>
-                  <span className="badge badge-success">CIBRC Certified Chemical Remedy</span>
+                  <span className="badge badge-success">{t('treatment.certified')}</span>
                   <h3 style={{ fontSize: 'var(--text-xl)', fontWeight: 800, color: 'var(--text-primary)', marginTop: '4px' }}>
                     {prescription.chemical_remedy.name}
                   </h3>
                   <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>
-                    Active Ingredient: <strong>{prescription.chemical_remedy.active_ingredient}</strong> • Type: {prescription.chemical_remedy.type}
+                    {t('treatment.activeIngredient')} <strong>{prescription.chemical_remedy.active_ingredient}</strong> • {t('treatment.type')} {tx(prescription.chemical_remedy.type)}
                   </div>
                 </div>
 
                 <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)' }}>FRAC Resistance Code</div>
+                  <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)' }}>{t('treatment.frac')}</div>
                   <div style={{ fontSize: 'var(--text-sm)', fontWeight: 700, color: 'var(--primary-500)' }}>
                     {prescription.chemical_remedy.frac_code}
                   </div>
@@ -327,7 +363,7 @@ export const TreatmentAdvisor = () => {
               }}>
                 <div>
                   <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)', textTransform: 'uppercase', fontWeight: 700 }}>
-                    Sprayer Tank Dosage ({prescription.tank_capacity_litres} Litres)
+                    {t('treatment.tankDosage', { n: prescription.tank_capacity_litres })}
                   </div>
                   <div style={{ fontSize: 'var(--text-2xl)', fontWeight: 900, color: 'var(--primary-500)', marginTop: '2px' }}>
                     {prescription.chemical_remedy.tank_dosage_text}
@@ -336,23 +372,23 @@ export const TreatmentAdvisor = () => {
 
                 <div style={{ display: 'flex', gap: 'var(--space-4)', fontSize: 'var(--text-xs)' }}>
                   <div>
-                    <span style={{ color: 'var(--text-tertiary)' }}>Rate / Litre:</span>
+                    <span style={{ color: 'var(--text-tertiary)' }}>{t('treatment.ratePerLitre')}</span>
                     <div style={{ fontWeight: 700 }}>{prescription.chemical_remedy.dosage_per_litre}</div>
                   </div>
                   <div>
-                    <span style={{ color: 'var(--text-tertiary)' }}>Rate / Acre:</span>
+                    <span style={{ color: 'var(--text-tertiary)' }}>{t('treatment.ratePerAcre')}</span>
                     <div style={{ fontWeight: 700 }}>{prescription.chemical_remedy.dosage_per_acre}</div>
                   </div>
                   <div>
-                    <span style={{ color: 'var(--text-tertiary)' }}>Pre-Harvest Interval:</span>
-                    <div style={{ fontWeight: 700, color: 'var(--accent-500)' }}>{prescription.chemical_remedy.pre_harvest_interval_days} Days</div>
+                    <span style={{ color: 'var(--text-tertiary)' }}>{t('treatment.phi')}</span>
+                    <div style={{ fontWeight: 700, color: 'var(--accent-500)' }}>{t('treatment.days', { n: prescription.chemical_remedy.pre_harvest_interval_days })}</div>
                   </div>
                 </div>
               </div>
 
               {/* Precautions */}
               <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                <strong>Application Instructions:</strong> {prescription.chemical_remedy.precautions}
+                <strong>{t('treatment.instructions')}</strong> {tx(prescription.chemical_remedy.precautions)}
               </div>
             </div>
             )}
@@ -364,17 +400,17 @@ export const TreatmentAdvisor = () => {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
                   <RiLeafLine style={{ color: 'var(--primary-500)', fontSize: '1.25rem' }} />
                   <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 700 }}>
-                    Bio-Organic Alternative: {prescription.organic_remedy.name}
+                    {t('treatment.organicTitle', { name: prescription.organic_remedy.name })}
                   </h3>
                 </div>
-                <span className="badge badge-success">{prescription.organic_remedy.safety_category}</span>
+                <span className="badge badge-success">{tx(prescription.organic_remedy.safety_category)}</span>
               </div>
 
               <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-                <div><strong>Formulation:</strong> {prescription.organic_remedy.type}</div>
-                <div><strong>Standard Dosage:</strong> {prescription.organic_remedy.dosage}</div>
-                <div><strong>Biological Mechanism:</strong> {prescription.organic_remedy.benefits}</div>
-                <div><strong>Pre-Harvest Waiting Period:</strong> {prescription.organic_remedy.pre_harvest_interval_days} Days (Zero Chemical Residue)</div>
+                <div><strong>{t('treatment.formulation')}</strong> {tx(prescription.organic_remedy.type)}</div>
+                <div><strong>{t('treatment.dosage')}</strong> {prescription.organic_remedy.dosage}</div>
+                <div><strong>{t('treatment.mechanism')}</strong> {tx(prescription.organic_remedy.benefits)}</div>
+                <div><strong>{t('treatment.organicWait')}</strong> {t('treatment.organicDays', { n: prescription.organic_remedy.pre_harvest_interval_days })}</div>
               </div>
             </div>
             )}
@@ -382,11 +418,11 @@ export const TreatmentAdvisor = () => {
             {/* Standard Personal Protective Equipment (PPE) Guidelines */}
             <div className="card" style={{ padding: 'var(--space-4)' }}>
               <div style={{ fontSize: 'var(--text-xs)', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', marginBottom: 'var(--space-2)' }}>
-                Certified Sprayer Safety & PPE Guidelines
+                {t('treatment.ppeTitle')}
               </div>
               <ul style={{ paddingLeft: 'var(--space-4)', fontSize: 'var(--text-xs)', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: '4px' }}>
                 {prescription.general_ppe.map((rule, idx) => (
-                  <li key={idx}>{rule}</li>
+                  <li key={idx}>{tx(rule)}</li>
                 ))}
               </ul>
             </div>

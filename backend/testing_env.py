@@ -81,7 +81,7 @@ os.environ["KNOWLEDGE_INDEX_DIR"] = str(RUNTIME_DIR / "knowledge_index")
 # The whole suite signs in from one TestClient address, so the production limits would trip. The
 # limiter itself is tested with low limits in test_security.py.
 for _limit in ("RATE_LIMIT_LOGIN", "RATE_LIMIT_LOGIN_IP", "RATE_LIMIT_REGISTER", "RATE_LIMIT_CHAT", "RATE_LIMIT_DISEASE",
-               "RATE_LIMIT_LIVE_DATA"):
+               "RATE_LIMIT_LIVE_DATA", "RATE_LIMIT_TRANSLATE"):
     os.environ[_limit] = "100000/60"
 
 

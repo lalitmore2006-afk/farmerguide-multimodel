@@ -5,6 +5,8 @@ models_used, and LIBRARY_LABEL. Nothing is loaded at import: the index loads on 
 embedding model on the first search.
 """
 
+import logging
+
 from app.config import KNOWLEDGE_INDEX_DIR, RAG_EMBEDDING_MODEL, RAG_MIN_SCORE, RAG_TOP_K
 from app.ml.knowledge_base.retriever import KnowledgeBase
 
@@ -23,4 +25,14 @@ def startup_status_line() -> str:
     return f"⚠️ Knowledge library unavailable: {s['message']}"
 
 
-__all__ = ["knowledge_base", "KnowledgeBase", "LIBRARY_LABEL", "startup_status_line"]
+def warm_up() -> None:
+    """Load the embedding model now (one throwaway search) so the first farmer question does not pay the
+    model-load time. Meant for a background thread at startup; never raises."""
+    try:
+        if knowledge_base.is_available():
+            knowledge_base.search("wheat irrigation", apply_threshold=False)
+    except Exception:  # a warm-up failure only means the first search loads the model
+        logging.getLogger(__name__).exception("Knowledge library warm-up failed")
+
+
+__all__ = ["knowledge_base", "KnowledgeBase", "LIBRARY_LABEL", "startup_status_line", "warm_up"]

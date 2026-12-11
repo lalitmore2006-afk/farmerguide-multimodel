@@ -64,6 +64,7 @@ RATE_LIMIT_REGISTER = _rate("RATE_LIMIT_REGISTER", "10/3600")    # per IP
 RATE_LIMIT_CHAT = _rate("RATE_LIMIT_CHAT", "20/60")              # per user (LLM quota)
 RATE_LIMIT_DISEASE = _rate("RATE_LIMIT_DISEASE", "30/60")        # per user (ViT inference)
 RATE_LIMIT_LIVE_DATA = _rate("RATE_LIMIT_LIVE_DATA", "30/60")    # per user (weather, mandi prices)
+RATE_LIMIT_TRANSLATE = _rate("RATE_LIMIT_TRANSLATE", "30/60")    # per user (page text translation, LLM quota)
 
 # ─── API Settings ─────────────────────────────────────────────────────────────
 API_V1_PREFIX = "/api/v1"
@@ -172,6 +173,11 @@ GROQ_MAX_COMPLETION_TOKENS = max(256, int(os.getenv("GROQ_MAX_COMPLETION_TOKENS"
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL") or "gemini-3.8-flash"
+# Thinking level sent to gemini-3 models: minimal | low | medium | high. The API default (high) makes every
+# agent round slow; the tools supply the facts, so low keeps answers accurate and fast. "none" sends nothing.
+_gemini_thinking = (os.getenv("GEMINI_THINKING_LEVEL") or "low").strip().lower()
+GEMINI_THINKING_LEVEL = "" if _gemini_thinking == "none" else (
+    _gemini_thinking if _gemini_thinking in ("minimal", "low", "medium", "high") else "low")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 OPENAI_MODEL = os.getenv("OPENAI_MODEL") or "gpt-6-luna"
 LLM_TIMEOUT_SECONDS = float(os.getenv("LLM_TIMEOUT_SECONDS", "25.0"))

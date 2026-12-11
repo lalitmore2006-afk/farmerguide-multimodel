@@ -102,11 +102,16 @@ Each package's `__init__.py` defines its public API, and the singletons are crea
   4. otherwise 60 s.
 
   It is capped at 1 h. A cooldown never adds a paid provider.
-- **Retries:** only 5xx errors and timeouts are retried, with backoff (plus the single short-429 wait above). Each attempt's timeout is the smaller of `LLM_TIMEOUT_SECONDS` and the time left in the budget, and there is no sleep after the last attempt.
+- **Gemini thinking:** gemini-3 requests send `generationConfig.thinkingConfig.thinkingLevel` = `GEMINI_THINKING_LEVEL` (default `low`; `none` sends nothing), because the API default (high) makes each agent round slow. If the API answers 400 mentioning thinking, the request is resent once without it and the provider stops sending it.
+- **Retries:** only 5xx errors and timeouts are retried, with backoff. A timeout is retried only when the time left in the budget covers two more full timeouts (`_timeout_retry_allowed`); otherwise the next provider gets the remaining time (plus the single short-429 wait above). Each attempt's timeout is the smaller of `LLM_TIMEOUT_SECONDS` and the time left in the budget, and there is no sleep after the last attempt.
 - A cut-off answer (`finish_reason=length` on the OpenAI format, or Gemini `MAX_TOKENS`, even with partial text, when there are no tool calls) and Gemini safety blocks (SAFETY, RECITATION, PROHIBITED_CONTENT, BLOCKLIST, SPII) count as failures.
 - **Returns:** it returns an `LLMResponse` with an `error_code` and never raises. Users see only a generic reason derived from that error code; the sanitised provider detail goes to the server log.
 - **Redaction:** keys are always redacted (`sanitize_error`, `_redact_key`), covering `sk-`, `gsk_`, `AIza`, `AQ.` and `Bearer`.
 - **Token budget:** a typical 2-round question uses about 2.5K and 3.3K tokens per request. That fits Groq's free 8K tokens per minute, and `GROQ_MAX_COMPLETION_TOKENS` defaults to 1024.
+
+## App language and translation (`translator.py`)
+- `translate_texts(texts, language, deadline)` sends English text to the provider chain (`llm_service.generate`, JSON array in and out, ≤6,000 characters per request) and **verifies each result**: the same numbers (Devanagari digits read as ASCII), every vocabulary chemical name and banned-chemical key of the source still present (`grounding.chemical_terms_in`), none added. A failing string returns `None` and the caller shows the English. Results are cached per process (LRU, 5,000). No DB access.
+- Used by `POST /i18n/translate` (page text from the engines) and by `process_query` for a rule-based answer (block by block, split on blank lines so tables stay whole) and for notices appended after an agent answer. Untranslated parts get `UNTRANSLATED_NOTE` (hand-written Hindi/Marathi).
 
 ## Training scripts: caveats
 - `ml_training/train_disease_model.py` trains a **MobileNetV3** and writes `trained_models/disease_detection/best_model.pth`. That file is **not** used at inference, which uses the ViT.

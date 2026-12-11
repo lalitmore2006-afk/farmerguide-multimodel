@@ -748,3 +748,57 @@ The user asked for exact pesticide advice for a crop (which products, how much, 
   - The DAESI matrix is general guidance, and DAESI contradicts itself on herbicide + fertilizer (table "avoid", text "atrazine + urea in maize"). The documented combination wins for that pair only.
   - Options are listed with cross-checked doses first, then A–Z. This is not an efficacy ranking.
   - Rebuild the JSON when CIB&RC publishes a new edition: download the three PDFs and run the build script.
+
+### 2026-12-11 — App language (English/Hindi/Marathi), chat photo diagnosis, faster chat
+- **Problems reported by the user:**
+  1. Choosing Hindi or Marathi changed nothing.
+  2. A leaf photo sent in chat got no answer.
+  3. Chat answers were slow.
+- **Root causes:**
+  1. `language_pref` was stored but never used: no UI translations, the chat was not told the language, and there was no way to change it after registration.
+  2. `frontend/src/services/api.js` forced `Content-Type: application/json`. Axios 1.20 then JSON-serializes `FormData` (`defaults/index.js:57`), so the chat's `/disease/detect` upload failed. The Disease page worked only because it overrides the header.
+  3. Several causes added up:
+     - a timed-out LLM call (25 s) was retried on the same provider before the fallback got any time;
+     - Gemini 3 ran at its default (high) thinking level;
+     - answer length was not bounded;
+     - the document-search model loaded on the first question.
+- **Changes, backend:**
+  - **Verified translator** (`app/ml/translator.py`): JSON batches go to the providers, Gemini first so Groq's free TPM stays for chat. Each string is checked, and stays English if a check fails:
+    - same numbers;
+    - same (value, unit kind, scale);
+    - same per-acre/per-ha mentions;
+    - no English number words in the source;
+    - chemical names kept in English letters, none added, none written in Devanagari.
+  - **Safety sentences** (banned, restricted, do not / never, toxic, incompatible…) are never shown translated alone: they stay English on pages, and chat shows the translation plus the English.
+  - Translations are cached in an LRU.
+  - **Endpoint:** `POST /i18n/translate` (auth, `RATE_LIMIT_TRANSLATE` 30/60).
+  - **Chat:** `process_query(language=)` gets the value from `current_user.language_pref`.
+    - The agent gets rule 13: answer in Hindi/Marathi, Western digits, chemical names in English letters.
+    - Devanagari chemical-looking words in an agent answer trigger the grounding corrective turn.
+    - Rule-based answers and AgriMind's appended notices are translated block by block, or shown in English with a hand-written note.
+  - **Photo answer** (rule-based path): crop, disease, cause (pathogen), symptoms, dose and 15 L pump amount, field care, waiting period and precautions, all from `DISEASE_METADATA` and the scan.
+  - **Speed:**
+    - a timeout is retried only if two more full timeouts fit the budget (`_timeout_retry_allowed`);
+    - `GEMINI_THINKING_LEVEL=low` for gemini-3 models, resent without it if the API rejects it;
+    - prompt rule 1: about 200 words, never dropping a dose, safety step or waiting period;
+    - the knowledge-base embedder warms up in a background thread at startup.
+- **Changes, frontend:**
+  - `src/i18n/`: `useLanguage`, `useT`, `useTx`/`<Tx>`, shared locales and 13 page dictionaries (614+ keys, all in en/hi/mr).
+  - `LanguageSwitcher` in the Navbar, Login and Register; `useAuthStore.setLanguage` saves with an optimistic `PATCH /auth/me`, ignoring out-of-order responses.
+  - `services/translate.js`: batched, cached engine-text translation.
+  - Server error messages are translated in the api.js interceptor; known sign-in errors come from hand-written text.
+  - Tank-mix verdicts and legal statuses are hand-written labels, never machine translated.
+  - The chat photo prompt asks for crop, disease, cause, symptoms and what to do.
+  - The Dashboard no longer shows invented defaults (Loamy, pH 6.8, Drip) or fake "detected" advisories.
+- **Verification:**
+  - `pytest` (all files): **502 passed**, including the new `test_language_speed.py` (28).
+  - `test_step0`–`4`, `test_system_accuracy.py` and `import app.main`: OK.
+  - `ruff`, `npm run lint`: clean. `npm run build`: OK.
+  - Devanagari chemical detector: 0 false positives on 1,248 app Hindi/Marathi strings, 17/17 transliterated pesticide names caught.
+  - Independent review: 4 major and 2 minor findings, all fixed (units, safety negations, Devanagari chemicals, translation quota, translation deadline, language-switch race). Re-review approved; its 3 follow-ups also fixed ("avoid", "except" and "only" count as safety words; ordinals are allowed; "बुलेटिन" and place names are not chemicals).
+  - **Not verified live:** no real LLM call was made (project rule). Translation quality and the real speed-up need a check with the keys in the running app.
+- **Limits:**
+  - Translation needs a working free LLM key. Without one, page text from the engines and rule-based chat answers stay English (with a note), while the fixed UI text is still translated.
+  - Safety sentences on pages stay English by design.
+  - Raw Hindi/Marathi document search is still weak (e5-small).
+  - Dictionary wording was written by the assistant: have a native speaker review it.
