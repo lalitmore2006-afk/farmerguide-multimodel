@@ -3,6 +3,7 @@ import api from '../services/api';
 import { getErrorMessage } from '../services/errors';
 import { AuthImage } from '../components/AuthImage';
 import { useFarmStore } from '../store/useFarmStore';
+import { Tx, useT } from '../i18n';
 import toast from 'react-hot-toast';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -67,17 +68,14 @@ const AssistantMarkdown = React.memo(function AssistantMarkdown({ content }) {
 // Neutral progress messages shown in order while waiting for the answer; the last one stays
 // until the answer arrives. They are not tied to real backend stages; the actual steps are
 // shown in each answer's Thought Process.
-const thinkingSteps = [
-  "🧠 Understanding your question…",
-  "🔎 Consulting AgriMind tools and knowledge…",
-  "✍️ Writing your answer…"
-];
+const thinkingSteps = ['chat.thinking.understand', 'chat.thinking.consult', 'chat.thinking.write'];
 
 // Ids for optimistic messages shown before the server's real id arrives.
 let tempIdCounter = 0;
 const nextTempId = () => `temp-${++tempIdCounter}`;
 
 export const ChatPage = () => {
+  const t = useT();
   const { activeFarm } = useFarmStore();
 
   const [sessions, setSessions] = useState([]);
@@ -95,10 +93,10 @@ export const ChatPage = () => {
 
   // Suggested starter prompts
   const samplePrompts = [
-    { text: "Which crop should I grow in black soil during Kharif season for maximum profit?", label: "Crop Selection", icon: <FiCompass /> },
-    { text: "How many bags of Urea and DAP do I need for 5 acres of Wheat?", label: "Soil & Fertilizer", icon: <RiFlaskLine /> },
-    { text: "My tomato leaves have brown spots with yellow halos. What is the cure?", label: "Disease Diagnosis", icon: <RiPlantLine /> },
-    { text: "Is Endosulfan safe to spray on my vegetable crop?", label: "Chemical Safety", icon: <FiShield /> },
+    { text: t('chat.samples.cropText'), label: t('chat.samples.cropLabel'), icon: <FiCompass /> },
+    { text: t('chat.samples.soilText'), label: t('chat.samples.soilLabel'), icon: <RiFlaskLine /> },
+    { text: t('chat.samples.diseaseText'), label: t('chat.samples.diseaseLabel'), icon: <RiPlantLine /> },
+    { text: t('chat.samples.safetyText'), label: t('chat.samples.safetyLabel'), icon: <FiShield /> },
   ];
 
   // Fetch chat sessions
@@ -161,7 +159,7 @@ export const ChatPage = () => {
       setCurrentSessionId(res.data.id);
       setMessages([]);
     } catch (err) {
-      toast.error(getErrorMessage(err, 'Failed to create new conversation'));
+      toast.error(getErrorMessage(err, t('chat.createFailed')));
     }
   };
 
@@ -180,9 +178,9 @@ export const ChatPage = () => {
           setMessages([]);
         }
       }
-      toast.success('Conversation deleted');
+      toast.success(t('chat.deleted'));
     } catch (err) {
-      toast.error(getErrorMessage(err, 'Failed to delete conversation'));
+      toast.error(getErrorMessage(err, t('chat.deleteFailed')));
     }
   };
 
@@ -190,7 +188,7 @@ export const ChatPage = () => {
     const file = e.target.files[0];
     if (file) {
       if (file.size > 5 * 1024 * 1024) {
-        toast.error('Image size must be under 5MB');
+        toast.error(t('chat.imageTooLarge'));
         return;
       }
       setSelectedImage(file);
@@ -215,7 +213,9 @@ export const ChatPage = () => {
     const text = textToSend || inputMessage;
     if (!text.trim() && !selectedImage) return;
 
-    const userMessageText = text.trim() || 'Attached leaf image for diagnosis';
+    // Shown in the app language; sent to the server in English when the farmer typed nothing.
+    const userMessageText = text.trim() || t('chat.attachedImage');
+    const outboundDefault = text.trim() || 'Attached leaf image for diagnosis';
     setInputMessage('');
     const tempImagePreview = imagePreview;
     const pendingImage = selectedImage;
@@ -235,7 +235,7 @@ export const ChatPage = () => {
 
     try {
       let imageUrl = null;
-      let outboundPrompt = userMessageText;
+      let outboundPrompt = outboundDefault;
 
       if (pendingImage) {
         const formData = new FormData();
@@ -245,12 +245,13 @@ export const ChatPage = () => {
 
         if (uploadRes.data?.is_valid_leaf === false) {
           // Rejected (non-leaf) photo: never ask for a diagnosis or treatment of it.
-          toast.error('Photo not recognised as a crop leaf — please upload a clear close-up of the affected leaf.');
+          toast.error(t('chat.notLeaf'));
           if (!text.trim()) {
             outboundPrompt = 'I attached a photo, but it was not recognised as a crop leaf.';
           }
         } else if (!text.trim() && uploadRes.data?.disease) {
-          outboundPrompt = `Please analyze the leaf diagnosis for my ${uploadRes.data.crop || 'crop'} (ViT detected: ${uploadRes.data.disease}) and prescribe a comprehensive treatment plan.`;
+          // Sent in English whatever the app language: the server answers in the user's language.
+          outboundPrompt = `I uploaded a photo of my ${uploadRes.data.crop || 'crop'} leaf; the photo model detected: ${uploadRes.data.disease}. Tell me which crop and disease this is, its cause and symptoms, and what I should do now (spray and dose for a 15-litre pump, field care, waiting period before harvest).`;
         }
       }
 
@@ -277,7 +278,7 @@ export const ChatPage = () => {
         setExpandedThoughts(prev => ({ ...prev, [res.data.id]: true }));
       }
     } catch (err) {
-      toast.error(getErrorMessage(err, 'Failed to get answer from orchestrator'));
+      toast.error(getErrorMessage(err, t('chat.answerFailed')));
     } finally {
       setLoading(false);
     }
@@ -311,7 +312,7 @@ export const ChatPage = () => {
           style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 'var(--space-2)' }}
         >
           <FiPlus />
-          <span>New Conversation</span>
+          <span>{t('chat.newConversation')}</span>
         </button>
 
         <div style={{
@@ -321,13 +322,13 @@ export const ChatPage = () => {
           color: 'var(--text-tertiary)',
           marginTop: 'var(--space-2)',
         }}>
-          Recent Discussions
+          {t('chat.recent')}
         </div>
 
         <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
           {sessions.length === 0 ? (
             <div style={{ textAlign: 'center', padding: 'var(--space-6)', color: 'var(--text-tertiary)', fontSize: 'var(--text-xs)' }}>
-              No previous discussions
+              {t('chat.noSessions')}
             </div>
           ) : (
             sessions.map((s) => (
@@ -351,7 +352,7 @@ export const ChatPage = () => {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', overflow: 'hidden' }}>
                   <RiPlantLine style={{ flexShrink: 0 }} />
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {s.title || 'New Conversation'}
+                    {s.title || t('chat.newConversation')}
                   </span>
                 </div>
                 <button
@@ -363,7 +364,7 @@ export const ChatPage = () => {
                     cursor: 'pointer',
                     padding: '2px',
                   }}
-                  title="Delete"
+                  title={t('chat.delete')}
                 >
                   <FiTrash2 />
                 </button>
@@ -400,15 +401,15 @@ export const ChatPage = () => {
             </div>
             <div>
               <div style={{ fontWeight: 800, fontSize: 'var(--text-sm)', color: 'var(--text-primary)' }}>
-                AgriMind Deep-Thinking Orchestrator
+                {t('chat.headerTitle')}
               </div>
               <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
-                <span>Helps with crops, fertilizer, leaf disease, pesticides and growth stages</span>
-                {activeFarm && <span>• {activeFarm.name} ({activeFarm.area_acres} ac)</span>}
+                <span>{t('chat.headerSub')}</span>
+                {activeFarm && <span>• {activeFarm.name} ({activeFarm.area_acres} {t('chat.acresShort')})</span>}
               </div>
             </div>
           </div>
-          <span className="badge badge-success">Live Reasoning Engine</span>
+          <span className="badge badge-success">{t('chat.liveBadge')}</span>
         </div>
 
         {/* Message Flow Area */}
@@ -445,10 +446,10 @@ export const ChatPage = () => {
               </div>
               <div>
                 <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-xl)', fontWeight: 800 }}>
-                  Ask Any Agricultural Question
+                  {t('chat.emptyTitle')}
                 </h2>
                 <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', marginTop: 'var(--space-1)' }}>
-                  Our orchestrator analyses your question deeply, extracts your soil and season parameters, queries specialized ML models, and produces a complete decision advisory.
+                  {t('chat.emptyBody')}
                 </p>
               </div>
 
@@ -522,7 +523,7 @@ export const ChatPage = () => {
                       >
                         <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                           <span>🧠</span>
-                          <span>Thought Process ({msg.thought_process.length} reasoning steps{msg.latency_ms != null && ` • ${msg.latency_ms >= 1000 ? `${(msg.latency_ms / 1000).toFixed(1)} s` : `${msg.latency_ms} ms`}`})</span>
+                          <span>{t('chat.thoughtProcess', { count: msg.thought_process.length, latency: msg.latency_ms != null ? ` • ${msg.latency_ms >= 1000 ? `${(msg.latency_ms / 1000).toFixed(1)} s` : `${msg.latency_ms} ms`}` : '' })}</span>
                         </span>
                         {isThoughtOpen ? <FiChevronUp /> : <FiChevronDown />}
                       </button>
@@ -537,12 +538,12 @@ export const ChatPage = () => {
                           fontSize: 'var(--text-xs)',
                           color: 'var(--text-secondary)'
                         }}>
-                          {msg.thought_process.map((t, tIdx) => (
+                          {msg.thought_process.map((thought, tIdx) => (
                             <div key={tIdx} style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
-                              <span style={{ fontSize: '0.9rem' }}>{t.icon}</span>
+                              <span style={{ fontSize: '0.9rem' }}>{thought.icon}</span>
                               <div>
-                                <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{t.stage}</div>
-                                <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', marginTop: '1px' }}>{t.detail}</div>
+                                <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}><Tx>{thought.stage}</Tx></div>
+                                <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', marginTop: '1px' }}><Tx>{thought.detail}</Tx></div>
                               </div>
                             </div>
                           ))}
@@ -565,7 +566,7 @@ export const ChatPage = () => {
                     {msg.image_url && (
                       <AuthImage
                         src={msg.image_url}
-                        alt="Uploaded leaf"
+                        alt={t('chat.uploadedLeaf')}
                         style={{
                           maxWidth: '240px',
                           maxHeight: '240px',
@@ -598,7 +599,7 @@ export const ChatPage = () => {
                           }}
                         >
                           <FiZap style={{ fontSize: '0.7rem' }} />
-                          <span>{act}</span>
+                          <span><Tx>{act}</Tx></span>
                         </button>
                       ))}
                     </div>
@@ -617,13 +618,13 @@ export const ChatPage = () => {
                       paddingLeft: 'var(--space-2)',
                     }}>
                       <FiCpu />
-                      <span>{msg.intent_detected || 'General Agronomy'}</span>
+                      <span>{msg.intent_detected ? <Tx>{msg.intent_detected}</Tx> : t('chat.generalAgronomy')}</span>
                       <span>•</span>
                       <span>{msg.models_used[0]}</span>
                       {msg.confidence != null && (
                         <>
                           <span>•</span>
-                          <span>Confidence: {(msg.confidence * 100).toFixed(0)}%</span>
+                          <span>{t('chat.confidence', { value: (msg.confidence * 100).toFixed(0) })}</span>
                         </>
                       )}
                     </div>
@@ -655,7 +656,7 @@ export const ChatPage = () => {
                 fontWeight: 600
               }}>
                 <span className="spinner" style={{ width: '14px', height: '14px' }} />
-                <span>{thinkingSteps[thinkingStage]}</span>
+                <span>{t(thinkingSteps[thinkingStage])}</span>
               </div>
             </div>
           )}
@@ -679,9 +680,9 @@ export const ChatPage = () => {
               backgroundColor: 'var(--bg-tertiary)',
               marginBottom: 'var(--space-2)',
             }}>
-              <img src={imagePreview} alt="Preview" style={{ width: '36px', height: '36px', borderRadius: 'var(--radius-sm)', objectFit: 'cover' }} />
-              <span style={{ fontSize: 'var(--text-xs)' }}>Leaf photo attached</span>
-              <button onClick={clearSelectedImage} style={{ color: 'var(--danger-500)', fontSize: 'var(--text-xs)' }}>Remove</button>
+              <img src={imagePreview} alt={t('chat.preview')} style={{ width: '36px', height: '36px', borderRadius: 'var(--radius-sm)', objectFit: 'cover' }} />
+              <span style={{ fontSize: 'var(--text-xs)' }}>{t('chat.photoAttached')}</span>
+              <button onClick={clearSelectedImage} style={{ color: 'var(--danger-500)', fontSize: 'var(--text-xs)' }}>{t('chat.remove')}</button>
             </div>
           )}
 
@@ -697,7 +698,8 @@ export const ChatPage = () => {
               type="button"
               onClick={() => fileInputRef.current?.click()}
               className="btn-icon btn-secondary"
-              title="Attach leaf image for disease diagnosis"
+              title={t('chat.attachTitle')}
+              aria-label={t('chat.attachTitle')}
             >
               <FiImage />
             </button>
@@ -705,7 +707,7 @@ export const ChatPage = () => {
             <input
               type="text"
               className="input"
-              placeholder="Ask anything: crop recommendation, fertilizer bags, disease cure, chemical safety..."
+              placeholder={t('chat.placeholder')}
               value={inputMessage}
               maxLength={4000}
               onChange={(e) => setInputMessage(e.target.value)}
@@ -743,7 +745,7 @@ export const ChatPage = () => {
           >
             <FiInfo aria-hidden="true" style={{ flexShrink: 0, marginTop: '3px' }} />
             <span>
-              Your messages and farm details may be sent to an external AI service (Groq or Google Gemini) to write answers. Do not share phone, Aadhaar or bank numbers.
+              {t('chat.privacy')}
             </span>
           </p>
         </div>

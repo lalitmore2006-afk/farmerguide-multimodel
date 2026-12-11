@@ -16,7 +16,7 @@ from fastapi import HTTPException, Request, status
 
 from app.config import (
     RATE_LIMIT_CHAT, RATE_LIMIT_DISEASE, RATE_LIMIT_LIVE_DATA, RATE_LIMIT_LOGIN, RATE_LIMIT_LOGIN_IP,
-    RATE_LIMIT_REGISTER,
+    RATE_LIMIT_REGISTER, RATE_LIMIT_TRANSLATE,
 )
 
 # ─── Limiter ──────────────────────────────────────────────────────────────────
@@ -94,4 +94,5 @@ register_limiter = SlidingWindowLimiter(*RATE_LIMIT_REGISTER)
 chat_limiter = SlidingWindowLimiter(*RATE_LIMIT_CHAT)
 disease_limiter = SlidingWindowLimiter(*RATE_LIMIT_DISEASE)
 live_data_limiter = SlidingWindowLimiter(*RATE_LIMIT_LIVE_DATA)
+translate_limiter = SlidingWindowLimiter(*RATE_LIMIT_TRANSLATE)
 ALL_LIMITERS = (login_limiter, login_ip_limiter, register_limiter, chat_limiter, disease_limiter, live_data_limiter)

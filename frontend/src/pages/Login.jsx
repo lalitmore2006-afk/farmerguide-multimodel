@@ -4,8 +4,11 @@ import { useAuthStore } from '../store/useAuthStore';
 import toast from 'react-hot-toast';
 import { RiPlantLine } from 'react-icons/ri';
 import { FiLock, FiMail, FiArrowRight } from 'react-icons/fi';
+import { LanguageSwitcher } from '../components/LanguageSwitcher';
+import { useT } from '../i18n';
 
 export const Login = () => {
+  const t = useT();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const { login, loading, error, clearError } = useAuthStore();
@@ -19,13 +22,13 @@ export const Login = () => {
     clearError();
 
     if (!email || !password) {
-      toast.error('Please fill in both email and password.');
+      toast.error(t('auth.login.fillBoth'));
       return;
     }
 
     const res = await login(email, password);
     if (res.success) {
-      toast.success('Welcome back to AgriMind AI!');
+      toast.success(t('auth.login.welcome'));
       navigate(from, { replace: true });
     } else {
       toast.error(res.message);
@@ -46,6 +49,10 @@ export const Login = () => {
         maxWidth: '440px',
         padding: 'var(--space-8)',
       }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 'var(--space-3)' }}>
+          <LanguageSwitcher />
+        </div>
+
         {/* Header */}
         <div style={{ textAlign: 'center', marginBottom: 'var(--space-6)' }}>
           <div style={{
@@ -69,10 +76,10 @@ export const Login = () => {
             fontWeight: 800,
             marginBottom: 'var(--space-1)',
           }}>
-            Sign in to AgriMind AI
+            {t('auth.login.title')}
           </h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)' }}>
-            Your Unified Agricultural Decision-Support System
+            {t('auth.login.subtitle')}
           </p>
         </div>
 
@@ -93,7 +100,7 @@ export const Login = () => {
         {/* Form */}
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
           <div className="input-group">
-            <label className="input-label" htmlFor="email">Email Address</label>
+            <label className="input-label" htmlFor="email">{t('auth.email')}</label>
             <div style={{ position: 'relative' }}>
               <input
                 id="email"
@@ -118,7 +125,7 @@ export const Login = () => {
 
           <div className="input-group">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <label className="input-label" htmlFor="password">Password</label>
+              <label className="input-label" htmlFor="password">{t('auth.password')}</label>
             </div>
             <div style={{ position: 'relative' }}>
               <input
@@ -152,7 +159,7 @@ export const Login = () => {
               <span className="spinner" />
             ) : (
               <>
-                <span>Sign In</span>
+                <span>{t('auth.signIn')}</span>
                 <FiArrowRight />
               </>
             )}
@@ -165,7 +172,7 @@ export const Login = () => {
               setPassword('strongpassword123');
               const res = await login('farmer_test@agrimind.ai', 'strongpassword123');
               if (res.success) {
-                toast.success('Signed in as Demo Farmer (Ramesh Patil)!');
+                toast.success(t('auth.login.demoWelcome'));
                 navigate(from, { replace: true });
               }
             }}
@@ -182,7 +189,7 @@ export const Login = () => {
               fontWeight: 600
             }}
           >
-            <span>⚡ 1-Click Demo Sign In (Patil Krishi Farm)</span>
+            <span>{t('auth.login.demoButton')}</span>
           </button>
         </form>
 
@@ -192,9 +199,9 @@ export const Login = () => {
           fontSize: 'var(--text-sm)',
           color: 'var(--text-secondary)'
         }}>
-          Don't have an account yet?{' '}
+          {t('auth.login.noAccount')}{' '}
           <Link to="/register" style={{ fontWeight: 600, color: 'var(--primary-500)' }}>
-            Register here
+            {t('auth.login.registerLink')}
           </Link>
         </div>
       </div>

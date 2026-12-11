@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import api from '../services/api';
 import { getErrorMessage } from '../services/errors';
 import toast from 'react-hot-toast';
@@ -7,8 +7,13 @@ import {
   FiDroplet, FiZap, FiInfo, FiLayers, FiMapPin, FiChevronRight 
 } from 'react-icons/fi';
 import { RiSeedlingLine, RiPlantLine, RiMedicineBottleLine } from 'react-icons/ri';
+import { useT, useLanguage, useTx } from '../i18n';
+
+const DATE_LOCALES = { en: 'en-IN', hi: 'hi-IN', mr: 'mr-IN' };
 
 export const GrowthGuide = () => {
+  const t = useT();
+  const dateLocale = DATE_LOCALES[useLanguage()];
   const [crop, setCrop] = useState('tomato');
   // Default sowing date: today (local date), until the farmer picks the real one.
   const [sowingDate, setSowingDate] = useState(() => new Date().toLocaleDateString('en-CA'));
@@ -28,7 +33,7 @@ export const GrowthGuide = () => {
       const activeIdx = res.data.stages.findIndex(s => s.is_current);
       setSelectedStageIndex(activeIdx >= 0 ? activeIdx : 0);
     } catch (err) {
-      toast.error(getErrorMessage(err, 'Failed to load crop growth schedule'));
+      toast.error(getErrorMessage(err, t('growthGuide.loadFailed')));
     } finally {
       setLoading(false);
     }
@@ -54,43 +59,59 @@ export const GrowthGuide = () => {
 
   const activeStage = schedule?.stages?.[selectedStageIndex];
 
+  // Engine text (stage names and the selected stage's advice), translated in one batch.
+  const engineTexts = useMemo(() => [
+    ...(schedule?.stages || []).map((s) => s.stage_name),
+    schedule?.current_stage?.stage_name,
+    schedule?.current_stage?.duration_text,
+    activeStage?.irrigation_guidelines,
+    activeStage?.fertilizer_plan,
+    activeStage?.pest_vigilance,
+    activeStage?.common_mistakes_to_avoid,
+    ...(activeStage?.key_activities || []),
+  ].map((s) => s ?? ''), [schedule, activeStage]);
+  const engineOut = useTx(engineTexts);
+  const txMap = new Map(engineTexts.map((s, i) => [s, engineOut[i]]));
+  const tx = (s) => (s ? txMap.get(s) ?? s : s);
+  const fmtDate = (d, opts) => new Date(d).toLocaleDateString(dateLocale, opts);
+
   return (
     <div className="page-content" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-            <span className="badge badge-success">Decision Model 4 Active</span>
+            <span className="badge badge-success">{t('growthGuide.badge')}</span>
             <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>
-              ICAR Package of Practices • Personalized Farm Activity Calendar
+              {t('growthGuide.tagline')}
             </span>
           </div>
           <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 800, marginTop: 'var(--space-1)' }}>
-            Crop Growth Guide & Stage-Wise POP Calendar
+            {t('growthGuide.title')}
           </h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', marginTop: '4px' }}>
-            Verified agronomic steps, irrigation schedules, fertilizer splits, and pest vigilance mapped to your sowing date.
+            {t('growthGuide.subtitle')}
           </p>
         </div>
 
         {/* Quick Sowing Inputs */}
         <div style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'center', flexWrap: 'wrap' }}>
           <div className="input-group" style={{ minWidth: '160px' }}>
-            <label className="input-label" htmlFor="crop-select" style={{ fontSize: 'var(--text-xs)' }}>Selected Crop</label>
+            <label className="input-label" htmlFor="crop-select" style={{ fontSize: 'var(--text-xs)' }}>{t('growthGuide.selectedCrop')}</label>
             <select
               id="crop-select"
               className="input input-sm"
               value={crop}
               onChange={handleCropChange}
             >
-              <option value="tomato">Tomato (Hybrid)</option>
-              <option value="potato">Potato (Tuber)</option>
-              <option value="rice">Rice (Paddy)</option>
+              <option value="tomato">{t('growthGuide.crops.tomato')}</option>
+              <option value="potato">{t('growthGuide.crops.potato')}</option>
+              <option value="rice">{t('growthGuide.crops.rice')}</option>
             </select>
           </div>
 
           <div className="input-group" style={{ minWidth: '160px' }}>
-            <label className="input-label" htmlFor="sowing-date" style={{ fontSize: 'var(--text-xs)' }}>Sowing / Planting Date</label>
+            <label className="input-label" htmlFor="sowing-date" style={{ fontSize: 'var(--text-xs)' }}>{t('growthGuide.sowingDate')}</label>
             <input
               id="sowing-date"
               type="date"
@@ -103,7 +124,7 @@ export const GrowthGuide = () => {
       </div>
 
       {loading && !schedule && (
-        <p role="status" style={{ color: 'var(--text-secondary)' }}>Loading growth schedule…</p>
+        <p role="status" style={{ color: 'var(--text-secondary)' }}>{t('growthGuide.loading')}</p>
       )}
 
       {schedule && (
@@ -120,30 +141,30 @@ export const GrowthGuide = () => {
           }}>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 'var(--space-1)' }}>
-                <span className="badge badge-success">Day {schedule.days_elapsed} Since Sowing</span>
+                <span className="badge badge-success">{t('growthGuide.daysSince', { days: schedule.days_elapsed })}</span>
                 <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>
-                  Current Active Stage: <strong>Stage {schedule.current_stage?.stage_number}</strong>
+                  {t('growthGuide.currentStage')} <strong>{t('growthGuide.stageN', { n: schedule.current_stage?.stage_number })}</strong>
                 </span>
               </div>
               <h2 style={{ fontSize: 'var(--text-2xl)', fontWeight: 800, color: 'var(--text-primary)' }}>
-                {schedule.current_stage?.stage_name}
+                {tx(schedule.current_stage?.stage_name)}
               </h2>
               <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                Window: <strong>{new Date(schedule.current_stage?.target_start_date).toLocaleDateString()}</strong> to <strong>{new Date(schedule.current_stage?.target_end_date).toLocaleDateString()}</strong> ({schedule.current_stage?.duration_text})
+                {t('growthGuide.window')} <strong>{fmtDate(schedule.current_stage?.target_start_date)}</strong> {t('growthGuide.to')} <strong>{fmtDate(schedule.current_stage?.target_end_date)}</strong> ({tx(schedule.current_stage?.duration_text)})
               </p>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)', fontSize: 'var(--text-xs)' }}>
               <div>
-                <span style={{ color: 'var(--text-tertiary)' }}>Seed Rate:</span>
+                <span style={{ color: 'var(--text-tertiary)' }}>{t('growthGuide.seedRate')}</span>
                 <div style={{ fontWeight: 600 }}>{schedule.seed_rate}</div>
               </div>
               <div>
-                <span style={{ color: 'var(--text-tertiary)' }}>Spacing:</span>
+                <span style={{ color: 'var(--text-tertiary)' }}>{t('growthGuide.spacing')}</span>
                 <div style={{ fontWeight: 600 }}>{schedule.spacing}</div>
               </div>
               <div style={{ gridColumn: 'span 2' }}>
-                <span style={{ color: 'var(--text-tertiary)' }}>Top Varieties:</span>
+                <span style={{ color: 'var(--text-tertiary)' }}>{t('growthGuide.varieties')}</span>
                 <div style={{ fontWeight: 600 }}>{schedule.recommended_varieties?.join(', ')}</div>
               </div>
             </div>
@@ -152,7 +173,7 @@ export const GrowthGuide = () => {
           {/* Interactive Visual Stepper Timeline */}
           <div className="card" style={{ padding: 'var(--space-4)' }}>
             <div style={{ fontSize: 'var(--text-xs)', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', marginBottom: 'var(--space-3)' }}>
-              Crop Phenology Stages Timeline (Click a stage to inspect agronomic tasks)
+              {t('growthGuide.timeline')}
             </div>
 
             <div style={{
@@ -199,7 +220,7 @@ export const GrowthGuide = () => {
                         {isCompleted ? <FiCheckCircle /> : stg.stage_number}
                       </span>
                       {isCurrent && (
-                        <span className="badge badge-warning" style={{ fontSize: '0.65rem' }}>Active</span>
+                        <span className="badge badge-warning" style={{ fontSize: '0.65rem' }}>{t('growthGuide.active')}</span>
                       )}
                     </div>
 
@@ -210,11 +231,11 @@ export const GrowthGuide = () => {
                       lineHeight: 1.3,
                       marginTop: '4px'
                     }}>
-                      {stg.stage_name}
+                      {tx(stg.stage_name)}
                     </div>
 
                     <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>
-                      {new Date(stg.target_start_date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} - {new Date(stg.target_end_date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                      {fmtDate(stg.target_start_date, { month: 'short', day: 'numeric' })} - {fmtDate(stg.target_end_date, { month: 'short', day: 'numeric' })}
                     </div>
                   </button>
                 );
@@ -229,11 +250,11 @@ export const GrowthGuide = () => {
               <div className="card">
                 <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 'var(--space-3)' }}>
                   <RiPlantLine style={{ color: 'var(--primary-500)' }} />
-                  Key Field Operations & Activities
+                  {t('growthGuide.activities')}
                 </h3>
                 <ul style={{ paddingLeft: 'var(--space-4)', display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', fontSize: 'var(--text-sm)', color: 'var(--text-secondary)' }}>
                   {activeStage.key_activities.map((act, i) => (
-                    <li key={i} style={{ lineHeight: 1.5 }}>{act}</li>
+                    <li key={i} style={{ lineHeight: 1.5 }}>{tx(act)}</li>
                   ))}
                 </ul>
               </div>
@@ -242,10 +263,10 @@ export const GrowthGuide = () => {
               <div className="card">
                 <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 'var(--space-3)' }}>
                   <FiDroplet style={{ color: '#38bdf8' }} />
-                  Irrigation & Water Management
+                  {t('growthGuide.irrigation')}
                 </h3>
                 <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-                  {activeStage.irrigation_guidelines}
+                  {tx(activeStage.irrigation_guidelines)}
                 </p>
               </div>
 
@@ -253,10 +274,10 @@ export const GrowthGuide = () => {
               <div className="card">
                 <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 'var(--space-3)' }}>
                   <FiZap style={{ color: 'var(--accent-500)' }} />
-                  Fertilizer & Nutritional Management
+                  {t('growthGuide.fertilizer')}
                 </h3>
                 <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-                  {activeStage.fertilizer_plan}
+                  {tx(activeStage.fertilizer_plan)}
                 </p>
               </div>
 
@@ -264,20 +285,20 @@ export const GrowthGuide = () => {
               <div className="card">
                 <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 'var(--space-3)' }}>
                   <RiMedicineBottleLine style={{ color: 'var(--danger-500)' }} />
-                  Pest & Disease Vigilance
+                  {t('growthGuide.pests')}
                 </h3>
                 <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-                  {activeStage.pest_vigilance}
+                  {tx(activeStage.pest_vigilance)}
                 </p>
               </div>
 
               {/* Common Mistakes to Avoid */}
               <div className="card" style={{ gridColumn: 'span 2', backgroundColor: 'rgba(239, 68, 68, 0.05)', border: '1px solid rgba(239, 68, 68, 0.2)' }}>
                 <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 700, color: 'var(--danger-500)', display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 'var(--space-2)' }}>
-                  <FiAlertTriangle /> Critical Common Mistakes to Avoid in this Stage
+                  <FiAlertTriangle /> {t('growthGuide.mistakes')}
                 </h3>
                 <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-primary)', lineHeight: 1.6 }}>
-                  {activeStage.common_mistakes_to_avoid}
+                  {tx(activeStage.common_mistakes_to_avoid)}
                 </p>
               </div>
             </div>

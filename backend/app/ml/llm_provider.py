@@ -38,6 +38,7 @@ from app.config import (
     GROQ_MAX_COMPLETION_TOKENS,
     GEMINI_API_KEY,
     GEMINI_MODEL,
+    GEMINI_THINKING_LEVEL,
     OPENAI_API_KEY,
     OPENAI_MODEL,
     LLM_TIMEOUT_SECONDS,
@@ -277,6 +278,15 @@ def _short_rate_limit_wait(resp: Any, deadline: Optional[float]) -> Optional[flo
     return seconds
 
 
+def _timeout_retry_allowed(timeout: float, deadline: Optional[float]) -> bool:
+    """A timed-out request is retried on the same provider only when the time left covers two more full
+    timeouts; otherwise the remaining budget is better spent on the next provider in the chain (a retry
+    of a slow provider is usually slow too). Without a deadline the normal retry rules apply."""
+    if deadline is None:
+        return True
+    return deadline - time.time() >= 2 * timeout
+
+
 def _wait_before_retry(attempt: int, attempts: int, deadline: Optional[float]) -> bool:
     """Sleep the backoff and return True if another attempt should follow. False (and no sleep) after
     the last attempt, or when the time left cannot cover the backoff plus a minimal attempt."""
@@ -448,6 +458,15 @@ class GeminiProvider(BaseLLMProvider):
         self.model = model or GEMINI_MODEL
         self.timeout = timeout
         self.max_retries = max_retries
+        # Set to False after the API rejects thinkingConfig for this model (then sent without it).
+        self._thinking_config_ok = True
+
+    def _thinking_config(self, model: str) -> Optional[Dict[str, Any]]:
+        """Gemini 3 models think at a 'high' level by default, which makes every agent round slow.
+        GEMINI_THINKING_LEVEL (default low) is sent for gemini-3 models only; 'none' sends nothing."""
+        if not GEMINI_THINKING_LEVEL or not self._thinking_config_ok or not model.startswith("gemini-3"):
+            return None
+        return {"thinkingLevel": GEMINI_THINKING_LEVEL}
 
     def _convert_messages(self, messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """Converts neutral messages to the Gemini `contents` schema.
@@ -605,6 +624,9 @@ class GeminiProvider(BaseLLMProvider):
                 "maxOutputTokens": LLM_MAX_OUTPUT_TOKENS,
             }
         }
+        thinking = self._thinking_config(clean_model)
+        if thinking:
+            payload["generationConfig"]["thinkingConfig"] = thinking
         if system_prompt:
             payload["systemInstruction"] = {
                 "parts": [{"text": system_prompt}]
@@ -662,13 +684,22 @@ class GeminiProvider(BaseLLMProvider):
                     continue
                 # Non-retryable client error (e.g. 400 bad request, 404 retired model)
                 last_error = f"Gemini HTTP {resp.status_code}: {_http_error_summary(resp, self.api_key)}"
+                if (resp.status_code == 400 and "thinkingConfig" in payload["generationConfig"]
+                        and "think" in last_error.lower()):
+                    # This model does not accept the thinking level: resend once without it, and stop
+                    # sending it (not counted as an attempt).
+                    logger.warning("Gemini model %s rejected thinkingConfig; sending requests without it.", clean_model)
+                    self._thinking_config_ok = False
+                    payload["generationConfig"].pop("thinkingConfig", None)
+                    continue
                 logger.warning("Gemini request failed (model=%s, not retried): %s", clean_model, last_error)
                 break
 
             except httpx.TimeoutException:
                 last_error, last_code = f"Gemini API request timed out after {attempt_timeout:g}s.", "timeout"
                 logger.warning("Attempt %d/%d timed out", attempt + 1, attempts)
-                if not _wait_before_retry(attempt, attempts, deadline):
+                if not _timeout_retry_allowed(self.timeout, deadline) or \
+                        not _wait_before_retry(attempt, attempts, deadline):
                     break
                 attempt += 1
             except Exception as ex:  # noqa: BLE001 — a provider must never raise; logged and returned as an error
@@ -921,7 +952,8 @@ class OpenAICompatibleProvider(BaseLLMProvider):
             except httpx.TimeoutException:
                 last_error, last_code = f"{who} API request timed out after {attempt_timeout:g}s.", "timeout"
                 logger.warning("Attempt %d/%d timed out", attempt + 1, attempts)
-                if not _wait_before_retry(attempt, attempts, deadline):
+                if not _timeout_retry_allowed(self.timeout, deadline) or \
+                        not _wait_before_retry(attempt, attempts, deadline):
                     break
                 attempt += 1
             except Exception as ex:  # noqa: BLE001 — a provider must never raise; logged and returned as an error

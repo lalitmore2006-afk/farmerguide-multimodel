@@ -92,6 +92,8 @@ def send_message(
     # Only plain values cross the commit below: a commit expires every ORM object
     # (expire_on_commit), and reading an expired attribute would silently reopen a transaction.
     user_id = current_user.id
+    # Answer language: the user's saved preference (en | hi | mr), set at registration or in the navbar.
+    language = current_user.language_pref or "en"
 
     # The farm selected in the UI, checked for ownership before anything is written; else the first farm.
     farm_query = db.query(Farm).filter(Farm.owner_id == user_id)
@@ -209,6 +211,7 @@ def send_message(
         conversation_history=conversation_history,
         active_scan=active_scan,
         farm_location=farm_location,
+        language=language,
     )
 
     # ─── 3. Store the reply: a second, short transaction ───

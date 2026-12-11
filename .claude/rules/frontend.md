@@ -44,6 +44,12 @@ paths:
 - The files are JavaScript (`.jsx`). `tsconfig.json` and the `typescript` dev dependency exist, but no `.ts` files and no type-check script do.
 - `ChatPage.jsx` (~690 lines) and `SoilAdvisory.jsx` (~710 lines) are large single-file pages. Edit them surgically.
 
+## Language (Phase: app language)
+- `src/i18n/index.js`: `useLanguage()` (the signed-in user's `language_pref`, or `guestLanguage` before sign-in), `useT()` → `t('namespace.key', vars)`, `useTx(texts)` / `<Tx>` for English text from the backend (translated by `POST /i18n/translate`, verified server-side; cached in memory and localStorage `agrimind_tx_<lang>`; English shown until or unless a translation arrives).
+- Fixed UI text: shared keys in `src/i18n/locales/{en,hi,mr}.js`; page text in `src/i18n/pages/<namespace>.js` (`{ namespace, en, hi, mr }`, merged by `import.meta.glob`). Every key must exist in all three languages. New UI text must go through `t()`.
+- `components/LanguageSwitcher.jsx` (Navbar, Login, Register) calls `useAuthStore.setLanguage`, which applies the language at once and saves it with `PATCH /auth/me` (reverted if refused). Chat answers follow the saved preference server-side; messages sent to the API stay as typed (photo prompts are built in English).
+- `services/api.js` sets no default Content-Type: a forced `application/json` made Axios serialize `FormData` as JSON and broke the chat photo upload.
+
 ## Backend contracts the UI depends on
 - `ChatPage` renders `thought_process[]` (`stage`, `icon`, `detail`, `duration_ms`), `suggested_actions[]`, `latency_ms`, `intent_detected` and `models_used` from `POST /chat/message`.
 - `DiseaseDetection` relies on `is_valid_leaf`. When it is false, the page shows a rejection banner and hides the treatment tables. It also renders the top candidate probabilities.

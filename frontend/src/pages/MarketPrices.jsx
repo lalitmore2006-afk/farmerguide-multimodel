@@ -3,6 +3,7 @@ import { FiAlertTriangle, FiInfo, FiSearch, FiTrendingUp } from 'react-icons/fi'
 import api from '../services/api';
 import { getErrorMessage } from '../services/errors';
 import { useFarmStore } from '../store/useFarmStore';
+import { Tx, useLanguage, useT } from '../i18n';
 
 // Daily mandi prices from GET /market/prices (Agmarknet via data.gov.in). Prices are shown exactly
 // as reported, with their arrival date and source; nothing is estimated or forecast here.
@@ -12,21 +13,26 @@ const COMMON_COMMODITIES = ['Onion', 'Tomato', 'Potato', 'Wheat', 'Soyabean', 'C
 const rupees = (value) =>
   value === null || value === undefined ? '—' : `₹${Number(value).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
-const formatDate = (iso) => {
-  if (!iso) return 'date not reported';
+const formatDate = (iso, t, locale) => {
+  if (!iso) return t('market.dateNotReported');
   const d = new Date(`${iso}T00:00:00`);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
 };
 
-const OFFICIAL_LINKS = (
-  <>
-    Check <a href="https://agmarknet.gov.in/" target="_blank" rel="noopener noreferrer">agmarknet.gov.in</a> or{' '}
-    <a href="https://enam.gov.in/" target="_blank" rel="noopener noreferrer">enam.gov.in</a> for today&apos;s prices.
-  </>
-);
+const OfficialLinks = () => {
+  const t = useT();
+  return (
+    <>
+      {t('market.linksBefore')} <a href="https://agmarknet.gov.in/" target="_blank" rel="noopener noreferrer">agmarknet.gov.in</a> {t('market.linksOr')}{' '}
+      <a href="https://enam.gov.in/" target="_blank" rel="noopener noreferrer">enam.gov.in</a> {t('market.linksAfter')}
+    </>
+  );
+};
 
 export const MarketPrices = () => {
   const { activeFarm, farms, fetchFarms } = useFarmStore();
+  const t = useT();
+  const locale = `${useLanguage()}-IN`;
   const [configured, setConfigured] = useState(null); // null while checking
   const [form, setForm] = useState({ commodity: '', state: '', district: '', market: '' });
   const [result, setResult] = useState(null);
@@ -59,7 +65,7 @@ export const MarketPrices = () => {
       const res = await api.get('/market/prices', { params });
       setResult(res.data);
     } catch (err) {
-      setError(getErrorMessage(err, 'Could not load mandi prices. Please try again.'));
+      setError(getErrorMessage(err, t('market.loadFailed')));
     } finally {
       setLoading(false);
     }
@@ -76,9 +82,9 @@ export const MarketPrices = () => {
   return (
     <div className="page-content" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
       <div>
-        <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 800 }}>Mandi Prices</h1>
+        <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-2xl)', fontWeight: 800 }}>{t('market.title')}</h1>
         <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', marginTop: '4px' }}>
-          Wholesale prices reported by APMC markets to Agmarknet, in ₹ per quintal (100 kg).
+          {t('market.intro')}
         </p>
       </div>
 
@@ -86,29 +92,29 @@ export const MarketPrices = () => {
         <div className="card" role="status" style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'flex-start' }}>
           <FiInfo style={{ flexShrink: 0, marginTop: '3px' }} />
           <div>
-            <p style={{ fontWeight: 600 }}>Live mandi prices are not set up on this server yet.</p>
-            <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', marginTop: '4px' }}>{OFFICIAL_LINKS}</p>
+            <p style={{ fontWeight: 600 }}>{t('market.notConfigured')}</p>
+            <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', marginTop: '4px' }}><OfficialLinks /></p>
           </div>
         </div>
       )}
 
       <form className="card" onSubmit={search} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
         <div style={{ display: 'flex', gap: 'var(--space-3)', flexWrap: 'wrap', alignItems: 'flex-end' }}>
-          {field('commodity', 'Commodity', 'e.g. Onion', { required: true, list: 'mp-commodities' })}
+          {field('commodity', t('market.commodity'), t('market.eg', { value: 'Onion' }), { required: true, list: 'mp-commodities' })}
           <datalist id="mp-commodities">
             {COMMON_COMMODITIES.map((c) => <option key={c} value={c} />)}
           </datalist>
-          {field('state', 'State (optional)', 'e.g. Maharashtra')}
-          {field('district', 'District (optional)', 'e.g. Nashik')}
-          {field('market', 'Market (optional)', 'e.g. Lasalgaon')}
+          {field('state', t('market.stateOptional'), t('market.eg', { value: 'Maharashtra' }))}
+          {field('district', t('market.districtOptional'), t('market.eg', { value: 'Nashik' }))}
+          {field('market', t('market.marketOptional'), t('market.eg', { value: 'Lasalgaon' }))}
         </div>
         <div>
           <button type="submit" className="btn btn-primary" disabled={loading || configured === false || !form.commodity.trim()}>
-            {loading ? <span className="spinner" /> : <><FiSearch /> Get prices</>}
+            {loading ? <span className="spinner" /> : <><FiSearch /> {t('market.getPrices')}</>}
           </button>
           {loading && (
             <span role="status" style={{ marginLeft: 'var(--space-3)', fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>
-              Asking data.gov.in. The government service can take up to 30 seconds…
+              {t('market.waiting')}
             </span>
           )}
         </div>
@@ -118,15 +124,15 @@ export const MarketPrices = () => {
         <div className="card" role="alert" style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'flex-start' }}>
           <FiAlertTriangle style={{ flexShrink: 0, marginTop: '3px' }} />
           <div>
-            <p style={{ fontWeight: 600 }}>{error}</p>
-            <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', marginTop: '4px' }}>{OFFICIAL_LINKS}</p>
+            <p style={{ fontWeight: 600 }}><Tx>{error}</Tx></p>
+            <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', marginTop: '4px' }}><OfficialLinks /></p>
           </div>
         </div>
       )}
 
       {result?.status === 'no_data' && (
         <div className="card" role="status">
-          <p style={{ fontWeight: 600 }}>{result.message}</p>
+          <p style={{ fontWeight: 600 }}><Tx>{result.message}</Tx></p>
         </div>
       )}
 
@@ -135,18 +141,18 @@ export const MarketPrices = () => {
           <div className="card" style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-6)', alignItems: 'center' }}>
             <div>
               <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>
-                <FiTrendingUp /> {result.filters?.commodity} · latest reported {formatDate(result.latest_arrival_date)}
+                <FiTrendingUp /> {result.filters?.commodity} · {t('market.latestReported', { date: formatDate(result.latest_arrival_date, t, locale) })}
               </p>
               <p style={{ fontSize: 'var(--text-lg)', fontWeight: 700, marginTop: '4px' }}>
-                Modal price {rupees(result.summary?.lowest_modal_price)} – {rupees(result.summary?.highest_modal_price)}
+                {t('market.modalPrice')} {rupees(result.summary?.lowest_modal_price)} – {rupees(result.summary?.highest_modal_price)}
               </p>
             </div>
             <div>
-              <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>Median modal price</p>
+              <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>{t('market.medianModal')}</p>
               <p style={{ fontSize: 'var(--text-lg)', fontWeight: 700 }}>{rupees(result.summary?.median_modal_price)}</p>
             </div>
             <div>
-              <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>Markets reporting that day</p>
+              <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>{t('market.marketsReporting')}</p>
               <p style={{ fontSize: 'var(--text-lg)', fontWeight: 700 }}>{result.summary?.markets_reporting}</p>
             </div>
           </div>
@@ -155,15 +161,15 @@ export const MarketPrices = () => {
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--text-sm)' }}>
               <thead>
                 <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color, rgba(128,128,128,0.3))' }}>
-                  {['Date', 'Market', 'District', 'Variety', 'Min', 'Max', 'Modal'].map((h) => (
-                    <th key={h} scope="col" style={{ padding: 'var(--space-3)', whiteSpace: 'nowrap' }}>{h}</th>
+                  {['date', 'market', 'district', 'variety', 'min', 'max', 'modal'].map((h) => (
+                    <th key={h} scope="col" style={{ padding: 'var(--space-3)', whiteSpace: 'nowrap' }}>{t(`market.columns.${h}`)}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {result.records.map((r, i) => (
                   <tr key={`${r.market}-${r.variety}-${r.arrival_date}-${i}`} style={{ borderBottom: '1px solid var(--border-color, rgba(128,128,128,0.15))' }}>
-                    <td style={{ padding: 'var(--space-3)', whiteSpace: 'nowrap' }}>{formatDate(r.arrival_date)}</td>
+                    <td style={{ padding: 'var(--space-3)', whiteSpace: 'nowrap' }}>{formatDate(r.arrival_date, t, locale)}</td>
                     <td style={{ padding: 'var(--space-3)' }}>{r.market || '—'}</td>
                     <td style={{ padding: 'var(--space-3)' }}>{r.district || '—'}</td>
                     <td style={{ padding: 'var(--space-3)' }}>{r.variety || '—'}</td>
@@ -172,7 +178,7 @@ export const MarketPrices = () => {
                     <td style={{ padding: 'var(--space-3)', fontWeight: 700 }}>
                       {rupees(r.modal_price)}
                       {r.suspect && (
-                        <span title="Looks like a data-entry error; left out of the price range" aria-label="possible data-entry error"> ⚠️</span>
+                        <span title={t('market.suspectTitle')} aria-label={t('market.suspectLabel')}> ⚠️</span>
                       )}
                     </td>
                   </tr>
@@ -182,8 +188,8 @@ export const MarketPrices = () => {
           </div>
 
           <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-            {result.notes?.map((n) => <p key={n}>{n}</p>)}
-            <p>Source: {result.source}. Unit: {result.unit}.{result.cached ? ' (cached)' : ''}</p>
+            {result.notes?.map((n) => <p key={n}><Tx>{n}</Tx></p>)}
+            <p>{t('market.source', { source: result.source, unit: result.unit })}{result.cached ? ` ${t('market.cached')}` : ''}</p>
           </div>
         </>
       )}

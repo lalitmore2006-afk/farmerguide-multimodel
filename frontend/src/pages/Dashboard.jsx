@@ -7,56 +7,53 @@ import {
   FiMapPin, FiActivity, FiCloudRain, FiAlertCircle, FiArrowRight, FiShield
 } from 'react-icons/fi';
 import { RiSeedlingLine, RiMedicineBottleLine, RiPlantLine } from 'react-icons/ri';
+import { Tx, useT } from '../i18n';
 
 export const Dashboard = () => {
+  const t = useT();
   const { user } = useAuthStore();
   const { activeFarm } = useFarmStore();
 
   const quickActions = [
     {
-      title: 'Scan Plant Disease',
-      desc: 'Upload leaf photo to diagnose diseases with the PlantVillage vision model',
+      title: t('dashboard.actions.scanTitle'),
+      desc: t('dashboard.actions.scanDesc'),
       icon: <FiCamera style={{ fontSize: '1.75rem', color: 'var(--primary-500)' }} />,
       to: '/disease',
-      badge: 'Step 1',
+      badge: t('dashboard.step', { n: 1 }),
       bg: 'var(--bg-card)',
     },
     {
-      title: 'Crop Recommendation',
-      desc: 'Get top ranked suitable crops based on your soil NPK, pH & weather',
+      title: t('dashboard.actions.cropTitle'),
+      desc: t('dashboard.actions.cropDesc'),
       icon: <FiCompass style={{ fontSize: '1.75rem', color: 'var(--accent-500)' }} />,
       to: '/crop-planner',
-      badge: 'Step 2',
+      badge: t('dashboard.step', { n: 2 }),
       bg: 'var(--bg-card)',
     },
     {
-      title: 'AI Advisory Chatbot',
-      desc: 'Ask questions in natural language with automated specialist routing',
+      title: t('dashboard.actions.chatTitle'),
+      desc: t('dashboard.actions.chatDesc'),
       icon: <FiMessageSquare style={{ fontSize: '1.75rem', color: '#38bdf8' }} />,
       to: '/chat',
-      badge: 'Orchestrator',
+      badge: t('dashboard.actions.chatBadge'),
       bg: 'var(--bg-card)',
     },
     {
-      title: 'Market Prices & Mandis',
-      desc: 'Compare nearby market rates accounting for travel & net returns',
+      title: t('dashboard.actions.marketTitle'),
+      desc: t('dashboard.actions.marketDesc'),
       icon: <FiTrendingUp style={{ fontSize: '1.75rem', color: '#a855f7' }} />,
       to: '/market',
-      badge: 'Step 7',
+      badge: t('dashboard.step', { n: 7 }),
       bg: 'var(--bg-card)',
     },
   ];
 
-  const specialistModels = [
-    { name: 'Disease Detection (ViT)', status: 'Active Ready (Step 1)', accuracy: 'Lab benchmark; confirm in field' },
-    { name: 'Crop Recommender (Ensemble)', status: 'Active Ready (Step 2)', accuracy: 'Dataset benchmark' },
-    { name: 'Pesticide & Treatment Engine', status: 'Knowledge Base (Step 3)', accuracy: 'CIBRC reference list' },
-    { name: 'Crop Growth Guide (POP)', status: 'Curated (Step 4)', accuracy: 'Agronomic Standard' },
-    { name: 'Soil & Fertilizer Advisory', status: 'Model (Step 5)', accuracy: 'ICAR norms' },
-    { name: 'Weather & Irrigation', status: 'Open-Meteo (Step 6)', accuracy: 'Live forecast' },
-    { name: 'Mandi Prices', status: 'Agmarknet (Step 7)', accuracy: 'Reported prices, no forecast' },
-    { name: 'AI Farm Advisor (chat)', status: 'LLM + tools (Step 8)', accuracy: 'Grounded in engines' },
-  ];
+  const specialistModels = ['disease', 'crop', 'pesticide', 'growth', 'soil', 'weather', 'mandi', 'chat'].map((key) => ({
+    name: t(`dashboard.models.${key}.name`),
+    status: t(`dashboard.models.${key}.status`),
+    accuracy: t(`dashboard.models.${key}.accuracy`),
+  }));
 
   return (
     <div className="page-content" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
@@ -72,8 +69,8 @@ export const Dashboard = () => {
       }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 'var(--space-1)' }}>
-            <span className="badge badge-success">AgriMind AI Platform</span>
-            <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)' }}>v1.0 (Industry Grade)</span>
+            <span className="badge badge-success">{t('dashboard.platformBadge')}</span>
+            <span style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)' }}>{t('dashboard.version')}</span>
           </div>
           <h1 style={{
             fontFamily: 'var(--font-display)',
@@ -82,20 +79,19 @@ export const Dashboard = () => {
             color: 'var(--text-primary)',
             marginBottom: 'var(--space-1)',
           }}>
-            Welcome back, {user?.full_name || 'Farmer'}! 👋
+            {t('dashboard.welcome', { name: user?.full_name || t('dashboard.farmerFallback') })}
           </h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-base)', maxWidth: '650px' }}>
-            Your centralized decision-support cockpit. Access specialized agricultural AI models, 
-            crop health diagnosis, and mandi market intelligence in one connected ecosystem.
+            {t('dashboard.intro')}
           </p>
         </div>
 
         <div style={{ display: 'flex', gap: 'var(--space-3)' }}>
           <Link to="/chat" className="btn btn-primary btn-lg">
-            <FiMessageSquare /> Ask AI Advisor
+            <FiMessageSquare /> {t('dashboard.askAdvisor')}
           </Link>
           <Link to="/disease" className="btn btn-secondary btn-lg">
-            <FiCamera /> Scan Crop
+            <FiCamera /> {t('dashboard.scanCrop')}
           </Link>
         </div>
       </div>
@@ -107,43 +103,43 @@ export const Dashboard = () => {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-4)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
               <FiMapPin style={{ color: 'var(--primary-500)', fontSize: '1.25rem' }} />
-              <h2 style={{ fontSize: 'var(--text-lg)', fontWeight: 700 }}>Active Farm Details</h2>
+              <h2 style={{ fontSize: 'var(--text-lg)', fontWeight: 700 }}>{t('dashboard.farmDetails')}</h2>
             </div>
             <Link to="/farm-setup" className="btn btn-ghost btn-sm" style={{ color: 'var(--primary-500)' }}>
-              Edit Profile
+              {t('dashboard.editProfile')}
             </Link>
           </div>
 
           {activeFarm ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-secondary)', paddingBottom: 'var(--space-2)' }}>
-                <span style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)' }}>Farm Name</span>
+                <span style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)' }}>{t('dashboard.farmName')}</span>
                 <span style={{ fontWeight: 600 }}>{activeFarm.name}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-secondary)', paddingBottom: 'var(--space-2)' }}>
-                <span style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)' }}>Location</span>
-                <span style={{ fontWeight: 600 }}>{activeFarm.district ? `${activeFarm.district}, ${activeFarm.state || ''}` : 'Location not set'}</span>
+                <span style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)' }}>{t('dashboard.location')}</span>
+                <span style={{ fontWeight: 600 }}>{activeFarm.district ? `${activeFarm.district}, ${activeFarm.state || ''}` : t('dashboard.locationNotSet')}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-secondary)', paddingBottom: 'var(--space-2)' }}>
-                <span style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)' }}>Total Area</span>
-                <span style={{ fontWeight: 600 }}>{activeFarm.area_acres ? `${activeFarm.area_acres} Acres` : 'Not specified'}</span>
+                <span style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)' }}>{t('dashboard.totalArea')}</span>
+                <span style={{ fontWeight: 600 }}>{activeFarm.area_acres ? t('dashboard.acres', { n: activeFarm.area_acres }) : t('dashboard.notSpecified')}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-secondary)', paddingBottom: 'var(--space-2)' }}>
-                <span style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)' }}>Soil Type & pH</span>
-                <span style={{ fontWeight: 600 }}>{activeFarm.soil_type || 'Loamy'} (pH: {activeFarm.soil_ph || '6.8'})</span>
+                <span style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)' }}>{t('dashboard.soilTypePh')}</span>
+                <span style={{ fontWeight: 600 }}>{activeFarm.soil_type ? <Tx>{activeFarm.soil_type}</Tx> : t('dashboard.notSpecified')} (pH: {activeFarm.soil_ph ?? t('dashboard.notSpecified')})</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)' }}>Irrigation Source</span>
-                <span style={{ fontWeight: 600 }}>{activeFarm.irrigation_type || 'Drip Irrigation'}</span>
+                <span style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)' }}>{t('dashboard.irrigationSource')}</span>
+                <span style={{ fontWeight: 600 }}>{activeFarm.irrigation_type ? <Tx>{activeFarm.irrigation_type}</Tx> : t('dashboard.notSpecified')}</span>
               </div>
             </div>
           ) : (
             <div style={{ textAlign: 'center', padding: 'var(--space-4) 0' }}>
               <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', marginBottom: 'var(--space-3)' }}>
-                No active farm profile configured yet. Set up your farm to get tailored AI recommendations.
+                {t('dashboard.noFarm')}
               </p>
               <Link to="/farm-setup" className="btn btn-primary btn-sm">
-                Set Up Your Farm Now
+                {t('dashboard.setupFarm')}
               </Link>
             </div>
           )}
@@ -154,43 +150,46 @@ export const Dashboard = () => {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-4)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
               <FiCloudRain style={{ color: '#38bdf8', fontSize: '1.25rem' }} />
-              <h2 style={{ fontSize: 'var(--text-lg)', fontWeight: 700 }}>Agronomic Advisory</h2>
+              <h2 style={{ fontSize: 'var(--text-lg)', fontWeight: 700 }}>{t('dashboard.advisoryTitle')}</h2>
             </div>
-            <span className="badge badge-success">Real-time</span>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-            <div style={{
+            <Link to="/soil-advisory" style={{
               display: 'flex',
               gap: 'var(--space-3)',
               padding: 'var(--space-3)',
               borderRadius: 'var(--radius-lg)',
               backgroundColor: 'var(--bg-tertiary)',
+              textDecoration: 'none',
+              color: 'inherit',
             }}>
               <FiShield style={{ color: 'var(--primary-500)', fontSize: '1.5rem', flexShrink: 0 }} />
               <div>
-                <div style={{ fontSize: 'var(--text-sm)', fontWeight: 600 }}>Soil Nutrient Balance</div>
+                <div style={{ fontSize: 'var(--text-sm)', fontWeight: 600 }}>{t('dashboard.soilBalanceTitle')}</div>
                 <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>
-                  Optimal N-P-K conditions detected for sowing seasonal vegetables and pulses.
+                  {t('dashboard.soilBalanceBody')}
                 </div>
               </div>
-            </div>
+            </Link>
 
-            <div style={{
+            <Link to="/weather" style={{
               display: 'flex',
               gap: 'var(--space-3)',
               padding: 'var(--space-3)',
               borderRadius: 'var(--radius-lg)',
               backgroundColor: 'var(--bg-tertiary)',
+              textDecoration: 'none',
+              color: 'inherit',
             }}>
               <FiAlertCircle style={{ color: 'var(--accent-500)', fontSize: '1.5rem', flexShrink: 0 }} />
               <div>
-                <div style={{ fontSize: 'var(--text-sm)', fontWeight: 600 }}>Disease Prevention Window</div>
+                <div style={{ fontSize: 'var(--text-sm)', fontWeight: 600 }}>{t('dashboard.diseaseWindowTitle')}</div>
                 <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>
-                  Mild humidity expected in 48 hrs. Early inspection for fungal blights is recommended.
+                  {t('dashboard.diseaseWindowBody')}
                 </div>
               </div>
-            </div>
+            </Link>
           </div>
         </div>
       </div>
@@ -203,7 +202,7 @@ export const Dashboard = () => {
           fontWeight: 700,
           marginBottom: 'var(--space-4)',
         }}>
-          Decision Modules & Tools
+          {t('dashboard.modulesTitle')}
         </h2>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 'var(--space-4)' }}>
           {quickActions.map((action, i) => (
@@ -251,7 +250,7 @@ export const Dashboard = () => {
                 color: 'var(--primary-500)',
                 paddingTop: 'var(--space-2)',
               }}>
-                <span>Launch Tool</span>
+                <span>{t('dashboard.launchTool')}</span>
                 <FiArrowRight />
               </div>
             </Link>
@@ -263,12 +262,12 @@ export const Dashboard = () => {
       <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-4)' }}>
           <div>
-            <h2 style={{ fontSize: 'var(--text-lg)', fontWeight: 700 }}>AgriMind AI Specialist Models Architecture</h2>
+            <h2 style={{ fontSize: 'var(--text-lg)', fontWeight: 700 }}>{t('dashboard.modelsTitle')}</h2>
             <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>
-              Mixture-of-Experts pipeline routing farmer requests to dedicated, high-accuracy models
+              {t('dashboard.modelsSubtitle')}
             </p>
           </div>
-          <span className="badge badge-success">Modular Architecture</span>
+          <span className="badge badge-success">{t('dashboard.modularBadge')}</span>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 'var(--space-3)' }}>

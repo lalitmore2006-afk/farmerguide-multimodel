@@ -5,20 +5,24 @@ import {
   FiCompass, FiMapPin, FiTrendingUp, FiCloudRain, FiLayers 
 } from 'react-icons/fi';
 import { RiSeedlingLine, RiMedicineBottleLine, RiFlaskLine } from 'react-icons/ri';
+import { useT } from '../i18n';
 
 export const Sidebar = () => {
+  const t = useT();
+  const active = t('nav.badges.active');
+  const live = t('nav.badges.live');
   const navItems = [
-    { to: '/', label: 'Overview', icon: <FiHome />, badge: null },
-    { to: '/chat', label: 'AI Farm Advisor', icon: <FiMessageSquare />, badge: 'Active' },
-    { to: '/disease', label: 'Disease Scanner', icon: <FiCamera />, badge: 'Active' },
-    { to: '/crop-planner', label: 'Crop Recommendation', icon: <FiCompass />, badge: 'Active' },
-    { to: '/treatment', label: 'Pesticide & Treatment', icon: <RiMedicineBottleLine />, badge: 'Active' },
-    { to: '/spray-planner', label: 'Spray Planner & Mix Check', icon: <RiFlaskLine />, badge: 'New' },
-    { to: '/growth-guide', label: 'Crop Growth Guide', icon: <RiSeedlingLine />, badge: 'Active' },
-    { to: '/soil-advisory', label: 'Soil Health & Fertilizer', icon: <FiLayers />, badge: 'Active' },
-    { to: '/weather', label: 'Weather & Irrigation', icon: <FiCloudRain />, badge: 'Live' },
-    { to: '/market', label: 'Market Prices', icon: <FiTrendingUp />, badge: 'Live' },
-    { to: '/farm-setup', label: 'Farm Profiles', icon: <FiMapPin />, badge: null },
+    { to: '/', label: t('nav.items.overview'), icon: <FiHome />, badge: null },
+    { to: '/chat', label: t('nav.items.chat'), icon: <FiMessageSquare />, badge: active },
+    { to: '/disease', label: t('nav.items.disease'), icon: <FiCamera />, badge: active },
+    { to: '/crop-planner', label: t('nav.items.cropPlanner'), icon: <FiCompass />, badge: active },
+    { to: '/treatment', label: t('nav.items.treatment'), icon: <RiMedicineBottleLine />, badge: active },
+    { to: '/spray-planner', label: t('nav.items.sprayPlanner'), icon: <RiFlaskLine />, badge: t('nav.badges.new') },
+    { to: '/growth-guide', label: t('nav.items.growthGuide'), icon: <RiSeedlingLine />, badge: active },
+    { to: '/soil-advisory', label: t('nav.items.soil'), icon: <FiLayers />, badge: active },
+    { to: '/weather', label: t('nav.items.weather'), icon: <FiCloudRain />, badge: live },
+    { to: '/market', label: t('nav.items.market'), icon: <FiTrendingUp />, badge: live },
+    { to: '/farm-setup', label: t('nav.items.farmSetup'), icon: <FiMapPin />, badge: null },
   ];
 
   return (
@@ -40,7 +44,7 @@ export const Sidebar = () => {
         color: 'var(--text-tertiary)',
         letterSpacing: '0.05em'
       }}>
-        Agricultural Intelligence
+        {t('nav.sectionTitle')}
       </div>
 
       <nav style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
@@ -92,9 +96,9 @@ export const Sidebar = () => {
         color: 'var(--text-tertiary)'
       }}>
         <div style={{ fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
-          AgriMind Mixture-of-Experts
+          {t('nav.footerTitle')}
         </div>
-        <div>Active Model Router v1.0</div>
+        <div>{t('nav.footerSub')}</div>
       </div>
     </aside>
   );

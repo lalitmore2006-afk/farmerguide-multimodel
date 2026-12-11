@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import api from '../services/api';
 import { getErrorMessage } from '../services/errors';
 import { useFarmStore } from '../store/useFarmStore';
@@ -8,9 +8,11 @@ import {
   FiZap, FiLayers, FiDollarSign, FiAward, FiArrowRight, FiInfo
 } from 'react-icons/fi';
 import { RiSeedlingLine, RiFlaskLine, RiLeafLine } from 'react-icons/ri';
+import { useT, useTx } from '../i18n';
 
 export const SoilAdvisory = () => {
   const { activeFarm } = useFarmStore();
+  const t = useT();
 
   // Inputs
   const [cropName, setCropName] = useState('wheat');
@@ -30,10 +32,10 @@ export const SoilAdvisory = () => {
   const [activePlan, setActivePlan] = useState('plan_a_standard');
 
   const presets = [
-    { name: 'Black Soil (Deccan)', n: 230, p: 12, k: 310, ph: 7.8, oc: 0.52, ec: 0.7, zn: 0.55 },
-    { name: 'Alluvial Loam (Indo-Gangetic)', n: 310, p: 22, k: 210, ph: 7.1, oc: 0.68, ec: 0.5, zn: 0.75 },
-    { name: 'Acidic Red Soil', n: 190, p: 8, k: 130, ph: 5.4, oc: 0.42, ec: 0.3, zn: 0.40 },
-    { name: 'Alkaline / Saline Patch', n: 170, p: 9, k: 260, ph: 8.7, oc: 0.35, ec: 2.2, zn: 0.38 }
+    { key: 'black', n: 230, p: 12, k: 310, ph: 7.8, oc: 0.52, ec: 0.7, zn: 0.55 },
+    { key: 'alluvial', n: 310, p: 22, k: 210, ph: 7.1, oc: 0.68, ec: 0.5, zn: 0.75 },
+    { key: 'red', n: 190, p: 8, k: 130, ph: 5.4, oc: 0.42, ec: 0.3, zn: 0.40 },
+    { key: 'saline', n: 170, p: 9, k: 260, ph: 8.7, oc: 0.35, ec: 2.2, zn: 0.38 }
   ];
 
   const applyPreset = (preset) => {
@@ -44,7 +46,7 @@ export const SoilAdvisory = () => {
     setOrganicCarbon(preset.oc);
     setEc(preset.ec);
     setZinc(preset.zn);
-    toast.success(`Applied preset: ${preset.name}`);
+    toast.success(t('soilAdvisory.presetApplied', { name: t(`soilAdvisory.presets.${preset.key}`) }));
   };
 
   const handleFetchAdvisory = async () => {
@@ -64,9 +66,9 @@ export const SoilAdvisory = () => {
 
       const res = await api.post('/soil/advisory', payload);
       setResult(res.data);
-      toast.success('Soil health analysis & fertilizer schedule updated!');
+      toast.success(t('soilAdvisory.updated'));
     } catch (err) {
-      toast.error(getErrorMessage(err, 'Failed to generate soil advisory.'));
+      toast.error(getErrorMessage(err, t('soilAdvisory.failed')));
     } finally {
       setLoading(false);
     }
@@ -85,6 +87,29 @@ export const SoilAdvisory = () => {
     if (score >= 50) return 'var(--warning-500)';
     return 'var(--danger-500)';
   };
+
+  // Engine text (statuses, summaries, plan descriptions, schedule notes, amendment reasons) translated
+  // in one batch. Fertilizer product names, bag counts, prices and doses stay as given.
+  const engineTexts = useMemo(() => {
+    const list = [];
+    const sh = result?.soil_health;
+    if (sh) {
+      list.push(sh.health_category, sh.summary, sh.soil_properties?.ph?.status, sh.soil_properties?.electrical_conductivity?.status);
+      for (const [k, item] of Object.entries(sh.macronutrients || {})) list.push(k.replace('_', ' '), item.status);
+      for (const m of Object.values(sh.micronutrients || {})) list.push(m.label, m.status);
+    }
+    const fa = result?.fertilizer_advisory;
+    if (fa) {
+      list.push(fa.crop_name, fa.bio_fertilizer_advisory?.application_instructions);
+      for (const plan of Object.values(fa.fertilizer_plans || {})) list.push(plan.name, plan.description);
+      for (const s of fa.split_schedule || []) list.push(s.stage, s.timing, s.notes);
+      for (const a of fa.soil_amendments || []) list.push(a.type, a.reason, a.application);
+    }
+    return list.map((x) => x ?? '');
+  }, [result]);
+  const engineOut = useTx(engineTexts);
+  const txMap = new Map(engineTexts.map((x, i) => [x, engineOut[i]]));
+  const tx = (x) => (x ? txMap.get(x) ?? x : x);
 
   return (
     <div className="page-content" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
@@ -112,7 +137,7 @@ export const SoilAdvisory = () => {
               fontSize: 'var(--text-xs)',
               fontWeight: 700
             }}>
-              Step 5 • Specialist AI
+              {t('soilAdvisory.stepBadge')}
             </span>
             <span style={{
               background: 'rgba(255, 255, 255, 0.15)',
@@ -122,14 +147,14 @@ export const SoilAdvisory = () => {
               fontSize: 'var(--text-xs)',
               fontWeight: 600
             }}>
-              ICAR Soil Health Card
+              {t('soilAdvisory.cardBadge')}
             </span>
           </div>
           <h1 style={{ fontSize: 'var(--text-2xl)', fontWeight: 800, margin: 0 }}>
-            Soil Health Card & Precision Fertilizer Advisor
+            {t('soilAdvisory.title')}
           </h1>
           <p style={{ color: '#d1fae5', fontSize: 'var(--text-sm)', marginTop: '4px', maxWidth: '640px' }}>
-            Evaluate soil laboratory parameters, diagnose chemical imbalances, and receive customized commercial bag prescriptions with bio-fertilizer cost optimization.
+            {t('soilAdvisory.subtitle')}
           </p>
         </div>
 
@@ -147,7 +172,7 @@ export const SoilAdvisory = () => {
           }}
         >
           <FiPrinter />
-          <span>Print Soil Card</span>
+          <span>{t('soilAdvisory.print')}</span>
         </button>
       </div>
 
@@ -164,11 +189,11 @@ export const SoilAdvisory = () => {
           <div className="card" style={{ padding: 'var(--space-4)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-3)' }}>
               <span style={{ fontSize: 'var(--text-xs)', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-tertiary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <FiZap style={{ color: 'var(--accent-500)' }} /> Quick Soil Presets
+                <FiZap style={{ color: 'var(--accent-500)' }} /> {t('soilAdvisory.presetsTitle')}
               </span>
               {activeFarm && (
                 <span style={{ fontSize: 'var(--text-xs)', color: 'var(--primary-500)', fontWeight: 600 }}>
-                  Active: {activeFarm.name} ({activeFarm.area_acres} ac)
+                  {t('soilAdvisory.activeFarm', { name: activeFarm.name, acres: activeFarm.area_acres })}
                 </span>
               )}
             </div>
@@ -189,7 +214,7 @@ export const SoilAdvisory = () => {
                     gap: '2px'
                   }}
                 >
-                  <span style={{ fontWeight: 600 }}>{p.name}</span>
+                  <span style={{ fontWeight: 600 }}>{t(`soilAdvisory.presets.${p.key}`)}</span>
                   <span style={{ color: 'var(--text-tertiary)', fontSize: '0.7rem' }}>pH {p.ph} • N {p.n}</span>
                 </button>
               ))}
@@ -199,35 +224,35 @@ export const SoilAdvisory = () => {
           {/* Form Card */}
           <div className="card" style={{ padding: 'var(--space-5)', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
             <h3 style={{ fontSize: 'var(--text-md)', fontWeight: 700, margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <RiFlaskLine style={{ color: 'var(--primary-500)' }} /> Soil Test & Field Parameters
+              <RiFlaskLine style={{ color: 'var(--primary-500)' }} /> {t('soilAdvisory.formTitle')}
             </h3>
 
             {/* Target Crop & Area */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
               <div className="input-group">
-                <label className="input-label">Target Crop</label>
+                <label className="input-label">{t('soilAdvisory.targetCrop')}</label>
                 <select
                   className="input"
                   value={cropName}
                   onChange={(e) => setCropName(e.target.value)}
                 >
-                  <option value="wheat">Wheat</option>
-                  <option value="rice">Paddy / Rice</option>
-                  <option value="cotton">Cotton (Bt)</option>
-                  <option value="maize">Maize / Corn</option>
-                  <option value="sugarcane">Sugarcane</option>
-                  <option value="soybean">Soybean</option>
-                  <option value="tomato">Tomato</option>
-                  <option value="potato">Potato</option>
-                  <option value="onion">Onion</option>
-                  <option value="chickpea">Chickpea / Gram</option>
-                  <option value="mustard">Mustard</option>
-                  <option value="groundnut">Groundnut</option>
+                  <option value="wheat">{t('soilAdvisory.crops.wheat')}</option>
+                  <option value="rice">{t('soilAdvisory.crops.rice')}</option>
+                  <option value="cotton">{t('soilAdvisory.crops.cotton')}</option>
+                  <option value="maize">{t('soilAdvisory.crops.maize')}</option>
+                  <option value="sugarcane">{t('soilAdvisory.crops.sugarcane')}</option>
+                  <option value="soybean">{t('soilAdvisory.crops.soybean')}</option>
+                  <option value="tomato">{t('soilAdvisory.crops.tomato')}</option>
+                  <option value="potato">{t('soilAdvisory.crops.potato')}</option>
+                  <option value="onion">{t('soilAdvisory.crops.onion')}</option>
+                  <option value="chickpea">{t('soilAdvisory.crops.chickpea')}</option>
+                  <option value="mustard">{t('soilAdvisory.crops.mustard')}</option>
+                  <option value="groundnut">{t('soilAdvisory.crops.groundnut')}</option>
                 </select>
               </div>
 
               <div className="input-group">
-                <label className="input-label">Farm Area (Acres)</label>
+                <label className="input-label">{t('soilAdvisory.farmArea')}</label>
                 <input
                   type="number"
                   step="0.5"
@@ -243,40 +268,40 @@ export const SoilAdvisory = () => {
             {/* Macronutrients N-P-K */}
             <div>
               <div style={{ fontSize: 'var(--text-xs)', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', marginBottom: 'var(--space-2)' }}>
-                Available N-P-K (kg/ha)
+                {t('soilAdvisory.npkTitle')}
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 'var(--space-2)' }}>
                 <div className="input-group">
-                  <label className="input-label" style={{ fontSize: 'var(--text-xs)' }}>Nitrogen (N)</label>
+                  <label className="input-label" style={{ fontSize: 'var(--text-xs)' }}>{t('soilAdvisory.nitrogen')}</label>
                   <input
                     type="number"
                     className="input"
                     value={nitrogen}
                     onChange={(e) => setNitrogen(e.target.value)}
                   />
-                  <span style={{ fontSize: '0.65rem', color: 'var(--text-tertiary)' }}>Opt: 280-560</span>
+                  <span style={{ fontSize: '0.65rem', color: 'var(--text-tertiary)' }}>{t('soilAdvisory.optRange', { range: '280-560' })}</span>
                 </div>
 
                 <div className="input-group">
-                  <label className="input-label" style={{ fontSize: 'var(--text-xs)' }}>Phosphorus (P)</label>
+                  <label className="input-label" style={{ fontSize: 'var(--text-xs)' }}>{t('soilAdvisory.phosphorus')}</label>
                   <input
                     type="number"
                     className="input"
                     value={phosphorus}
                     onChange={(e) => setPhosphorus(e.target.value)}
                   />
-                  <span style={{ fontSize: '0.65rem', color: 'var(--text-tertiary)' }}>Opt: 10-25</span>
+                  <span style={{ fontSize: '0.65rem', color: 'var(--text-tertiary)' }}>{t('soilAdvisory.optRange', { range: '10-25' })}</span>
                 </div>
 
                 <div className="input-group">
-                  <label className="input-label" style={{ fontSize: 'var(--text-xs)' }}>Potassium (K)</label>
+                  <label className="input-label" style={{ fontSize: 'var(--text-xs)' }}>{t('soilAdvisory.potassium')}</label>
                   <input
                     type="number"
                     className="input"
                     value={potassium}
                     onChange={(e) => setPotassium(e.target.value)}
                   />
-                  <span style={{ fontSize: '0.65rem', color: 'var(--text-tertiary)' }}>Opt: 108-280</span>
+                  <span style={{ fontSize: '0.65rem', color: 'var(--text-tertiary)' }}>{t('soilAdvisory.optRange', { range: '108-280' })}</span>
                 </div>
               </div>
             </div>
@@ -284,11 +309,11 @@ export const SoilAdvisory = () => {
             {/* pH, OC, EC */}
             <div>
               <div style={{ fontSize: 'var(--text-xs)', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', marginBottom: 'var(--space-2)' }}>
-                Soil Reaction & Organic Carbon
+                {t('soilAdvisory.reactionTitle')}
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 'var(--space-2)' }}>
                 <div className="input-group">
-                  <label className="input-label" style={{ fontSize: 'var(--text-xs)' }}>pH Level</label>
+                  <label className="input-label" style={{ fontSize: 'var(--text-xs)' }}>{t('soilAdvisory.phLevel')}</label>
                   <input
                     type="number"
                     step="0.1"
@@ -298,11 +323,11 @@ export const SoilAdvisory = () => {
                     value={ph}
                     onChange={(e) => setPh(e.target.value)}
                   />
-                  <span style={{ fontSize: '0.65rem', color: 'var(--text-tertiary)' }}>Ideal: 6.5-7.5</span>
+                  <span style={{ fontSize: '0.65rem', color: 'var(--text-tertiary)' }}>{t('soilAdvisory.ideal', { range: '6.5-7.5' })}</span>
                 </div>
 
                 <div className="input-group">
-                  <label className="input-label" style={{ fontSize: 'var(--text-xs)' }}>Organic C (%)</label>
+                  <label className="input-label" style={{ fontSize: 'var(--text-xs)' }}>{t('soilAdvisory.organicC')}</label>
                   <input
                     type="number"
                     step="0.05"
@@ -310,11 +335,11 @@ export const SoilAdvisory = () => {
                     value={organicCarbon}
                     onChange={(e) => setOrganicCarbon(e.target.value)}
                   />
-                  <span style={{ fontSize: '0.65rem', color: 'var(--text-tertiary)' }}>Opt: &gt;0.75%</span>
+                  <span style={{ fontSize: '0.65rem', color: 'var(--text-tertiary)' }}>{t('soilAdvisory.optRange', { range: '>0.75%' })}</span>
                 </div>
 
                 <div className="input-group">
-                  <label className="input-label" style={{ fontSize: 'var(--text-xs)' }}>EC (dS/m)</label>
+                  <label className="input-label" style={{ fontSize: 'var(--text-xs)' }}>{t('soilAdvisory.ec')}</label>
                   <input
                     type="number"
                     step="0.1"
@@ -322,7 +347,7 @@ export const SoilAdvisory = () => {
                     value={ec}
                     onChange={(e) => setEc(e.target.value)}
                   />
-                  <span style={{ fontSize: '0.65rem', color: 'var(--text-tertiary)' }}>Safe: &lt;1.0</span>
+                  <span style={{ fontSize: '0.65rem', color: 'var(--text-tertiary)' }}>{t('soilAdvisory.safeBelow', { v: '1.0' })}</span>
                 </div>
               </div>
             </div>
@@ -331,7 +356,7 @@ export const SoilAdvisory = () => {
             <div style={{ paddingTop: 'var(--space-2)', borderTop: '1px solid var(--border-primary)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-2)' }}>
                 <span style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--text-secondary)' }}>
-                  Include Micronutrient Test
+                  {t('soilAdvisory.includeMicros')}
                 </span>
                 <input
                   type="checkbox"
@@ -343,7 +368,7 @@ export const SoilAdvisory = () => {
               {includeMicros && (
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-2)' }}>
                   <div className="input-group">
-                    <label className="input-label" style={{ fontSize: 'var(--text-xs)' }}>Zinc (Zn) ppm</label>
+                    <label className="input-label" style={{ fontSize: 'var(--text-xs)' }}>{t('soilAdvisory.zinc')}</label>
                     <input
                       type="number"
                       step="0.05"
@@ -351,11 +376,11 @@ export const SoilAdvisory = () => {
                       value={zinc}
                       onChange={(e) => setZinc(e.target.value)}
                     />
-                    <span style={{ fontSize: '0.65rem', color: 'var(--text-tertiary)' }}>Crit: 0.60 ppm</span>
+                    <span style={{ fontSize: '0.65rem', color: 'var(--text-tertiary)' }}>{t('soilAdvisory.critical', { v: '0.60' })}</span>
                   </div>
 
                   <div className="input-group">
-                    <label className="input-label" style={{ fontSize: 'var(--text-xs)' }}>Iron (Fe) ppm</label>
+                    <label className="input-label" style={{ fontSize: 'var(--text-xs)' }}>{t('soilAdvisory.iron')}</label>
                     <input
                       type="number"
                       step="0.1"
@@ -363,7 +388,7 @@ export const SoilAdvisory = () => {
                       value={iron}
                       onChange={(e) => setIron(e.target.value)}
                     />
-                    <span style={{ fontSize: '0.65rem', color: 'var(--text-tertiary)' }}>Crit: 4.50 ppm</span>
+                    <span style={{ fontSize: '0.65rem', color: 'var(--text-tertiary)' }}>{t('soilAdvisory.critical', { v: '4.50' })}</span>
                   </div>
                 </div>
               )}
@@ -382,7 +407,7 @@ export const SoilAdvisory = () => {
               ) : (
                 <>
                   <RiSeedlingLine />
-                  <span>Update Soil Health & Fertilizer Schedule</span>
+                  <span>{t('soilAdvisory.update')}</span>
                 </>
               )}
             </button>
@@ -398,7 +423,7 @@ export const SoilAdvisory = () => {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
                   <div>
                     <div style={{ fontSize: 'var(--text-xs)', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-tertiary)' }}>
-                      Soil Fertility Index (ICAR)
+                      {t('soilAdvisory.fertilityIndex')}
                     </div>
                     <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', marginTop: '4px' }}>
                       <span style={{ fontSize: 'var(--text-3xl)', fontWeight: 900, color: getScoreColor(result.soil_health.health_score) }}>
@@ -406,13 +431,13 @@ export const SoilAdvisory = () => {
                       </span>
                       <span style={{ color: 'var(--text-tertiary)', fontSize: 'var(--text-sm)' }}>/ 100</span>
                       <span className="badge badge-success" style={{ marginLeft: '8px' }}>
-                        {result.soil_health.health_category}
+                        {tx(result.soil_health.health_category)}
                       </span>
                     </div>
                   </div>
 
                   <p style={{ margin: 0, fontSize: 'var(--text-xs)', color: 'var(--text-secondary)', maxWidth: '320px' }}>
-                    {result.soil_health.summary}
+                    {tx(result.soil_health.summary)}
                   </p>
                 </div>
 
@@ -429,7 +454,7 @@ export const SoilAdvisory = () => {
                       gap: '4px'
                     }}>
                       <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)', textTransform: 'capitalize' }}>
-                        {k.replace('_', ' ')}
+                        {tx(k.replace('_', ' '))}
                       </div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <span style={{ fontWeight: 700, fontSize: 'var(--text-sm)' }}>
@@ -443,7 +468,7 @@ export const SoilAdvisory = () => {
                           color: '#fff',
                           backgroundColor: item.color
                         }}>
-                          {item.status}
+                          {tx(item.status)}
                         </span>
                       </div>
                     </div>
@@ -462,7 +487,7 @@ export const SoilAdvisory = () => {
                     alignItems: 'center'
                   }}>
                     <div>
-                      <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)' }}>Soil Reaction (pH)</div>
+                      <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)' }}>{t('soilAdvisory.soilReaction')}</div>
                       <div style={{ fontWeight: 800, fontSize: 'var(--text-md)', marginTop: '2px' }}>
                         {result.soil_health.soil_properties.ph.value}
                       </div>
@@ -475,7 +500,7 @@ export const SoilAdvisory = () => {
                       color: '#fff',
                       backgroundColor: result.soil_health.soil_properties.ph.color
                     }}>
-                      {result.soil_health.soil_properties.ph.status}
+                      {tx(result.soil_health.soil_properties.ph.status)}
                     </span>
                   </div>
 
@@ -489,7 +514,7 @@ export const SoilAdvisory = () => {
                     alignItems: 'center'
                   }}>
                     <div>
-                      <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)' }}>Salinity (EC)</div>
+                      <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)' }}>{t('soilAdvisory.salinity')}</div>
                       <div style={{ fontWeight: 800, fontSize: 'var(--text-md)', marginTop: '2px' }}>
                         {result.soil_health.soil_properties.electrical_conductivity.value} dS/m
                       </div>
@@ -502,7 +527,7 @@ export const SoilAdvisory = () => {
                       color: '#fff',
                       backgroundColor: result.soil_health.soil_properties.electrical_conductivity.color
                     }}>
-                      {result.soil_health.soil_properties.electrical_conductivity.status}
+                      {tx(result.soil_health.soil_properties.electrical_conductivity.status)}
                     </span>
                   </div>
                 </div>
@@ -513,7 +538,7 @@ export const SoilAdvisory = () => {
                     {Object.entries(result.soil_health.micronutrients).map(([mKey, mVal]) => (
                       <span key={mKey} className={mVal.status === 'Deficient' ? 'badge badge-danger' : 'badge badge-success'}>
                         {mVal.status === 'Deficient' ? <FiAlertTriangle /> : <FiCheckCircle />}
-                        {mVal.label}: {mVal.value} {mVal.unit} ({mVal.status})
+                        {tx(mVal.label)}: {mVal.value} {mVal.unit} ({tx(mVal.status)})
                       </span>
                     ))}
                   </div>
@@ -525,10 +550,10 @@ export const SoilAdvisory = () => {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
                   <div>
                     <h3 style={{ fontSize: 'var(--text-lg)', fontWeight: 800, margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <FiAward style={{ color: 'var(--primary-500)' }} /> Commercial Fertilizer Prescription
+                      <FiAward style={{ color: 'var(--primary-500)' }} /> {t('soilAdvisory.prescription')}
                     </h3>
                     <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)', marginTop: '2px' }}>
-                      Formulated for {result.fertilizer_advisory.farm_area_acres} acres of {result.fertilizer_advisory.crop_name}.
+                      {t('soilAdvisory.formulatedFor', { acres: result.fertilizer_advisory.farm_area_acres, crop: tx(result.fertilizer_advisory.crop_name) })}
                     </div>
                   </div>
 
@@ -538,13 +563,13 @@ export const SoilAdvisory = () => {
                       onClick={() => setActivePlan('plan_a_standard')}
                       className={`btn btn-sm ${activePlan === 'plan_a_standard' ? 'btn-primary' : 'btn-ghost'}`}
                     >
-                      Plan A (Urea+DAP+MOP)
+                      {t('soilAdvisory.planA')}
                     </button>
                     <button
                       onClick={() => setActivePlan('plan_b_sulphur_rich')}
                       className={`btn btn-sm ${activePlan === 'plan_b_sulphur_rich' ? 'btn-primary' : 'btn-ghost'}`}
                     >
-                      Plan B (Urea+SSP+MOP)
+                      {t('soilAdvisory.planB')}
                     </button>
                   </div>
                 </div>
@@ -564,11 +589,11 @@ export const SoilAdvisory = () => {
                         border: '1px solid rgba(34, 197, 94, 0.2)'
                       }}>
                         <div>
-                          <div style={{ fontWeight: 700, fontSize: 'var(--text-sm)', color: 'var(--primary-600)' }}>{plan.name}</div>
-                          <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)' }}>{plan.description}</div>
+                          <div style={{ fontWeight: 700, fontSize: 'var(--text-sm)', color: 'var(--primary-600)' }}>{tx(plan.name)}</div>
+                          <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)' }}>{tx(plan.description)}</div>
                         </div>
                         <div style={{ textAlign: 'right' }}>
-                          <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)' }}>Est. Total Cost</div>
+                          <div style={{ fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)' }}>{t('soilAdvisory.totalCost')}</div>
                           <div style={{ fontSize: 'var(--text-lg)', fontWeight: 800, color: 'var(--primary-600)' }}>
                             ₹{plan.total_cost_inr.toLocaleString('en-IN')}
                           </div>
@@ -590,11 +615,11 @@ export const SoilAdvisory = () => {
                             <div>
                               <div style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--text-secondary)' }}>{b.fertilizer}</div>
                               <div style={{ fontSize: 'var(--text-2xl)', fontWeight: 900, color: 'var(--primary-500)', marginTop: '4px' }}>
-                                {b.bags} <span style={{ fontSize: 'var(--text-xs)', fontWeight: 500, color: 'var(--text-tertiary)' }}>bags</span>
+                                {b.bags} <span style={{ fontSize: 'var(--text-xs)', fontWeight: 500, color: 'var(--text-tertiary)' }}>{t('soilAdvisory.bags')}</span>
                               </div>
                             </div>
                             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-xs)', marginTop: 'var(--space-2)', paddingTop: 'var(--space-2)', borderTop: '1px solid var(--border-primary)' }}>
-                              <span style={{ color: 'var(--text-tertiary)' }}>₹{b.unit_price}/bag</span>
+                              <span style={{ color: 'var(--text-tertiary)' }}>₹{b.unit_price}{t('soilAdvisory.perBag')}</span>
                               <span style={{ fontWeight: 700 }}>₹{b.total_cost}</span>
                             </div>
                           </div>
@@ -607,7 +632,7 @@ export const SoilAdvisory = () => {
                 {/* Split Dose Schedule */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', paddingTop: 'var(--space-2)', borderTop: '1px solid var(--border-primary)' }}>
                   <div style={{ fontSize: 'var(--text-xs)', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-tertiary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <FiLayers style={{ color: 'var(--primary-500)' }} /> Split Application Schedule
+                    <FiLayers style={{ color: 'var(--primary-500)' }} /> {t('soilAdvisory.splitTitle')}
                   </div>
                   {result.fertilizer_advisory.split_schedule.map((split, sIdx) => (
                     <div key={sIdx} style={{
@@ -618,8 +643,8 @@ export const SoilAdvisory = () => {
                       fontSize: 'var(--text-xs)'
                     }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, color: 'var(--text-primary)' }}>
-                        <span style={{ color: 'var(--primary-500)' }}>{split.stage}</span>
-                        <span style={{ color: 'var(--text-tertiary)' }}>{split.timing}</span>
+                        <span style={{ color: 'var(--primary-500)' }}>{tx(split.stage)}</span>
+                        <span style={{ color: 'var(--text-tertiary)' }}>{tx(split.timing)}</span>
                       </div>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-1)', marginTop: '4px' }}>
                         {split.fertilizers.map((f, fIdx) => (
@@ -635,7 +660,7 @@ export const SoilAdvisory = () => {
                         ))}
                       </div>
                       <div style={{ marginTop: '4px', color: 'var(--text-tertiary)', fontStyle: 'italic' }}>
-                        {split.notes}
+                        {tx(split.notes)}
                       </div>
                     </div>
                   ))}
@@ -653,18 +678,18 @@ export const SoilAdvisory = () => {
                 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span style={{ fontWeight: 800, fontSize: 'var(--text-sm)', color: 'var(--primary-600)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <RiLeafLine /> Bio-Fertilizer Cost Optimization
+                      <RiLeafLine /> {t('soilAdvisory.bioTitle')}
                     </span>
                     <span className="badge badge-success">
-                      Save ₹{result.fertilizer_advisory.bio_fertilizer_advisory.estimated_savings_inr} (~25%)
+                      {t('soilAdvisory.save', { amount: result.fertilizer_advisory.bio_fertilizer_advisory.estimated_savings_inr })}
                     </span>
                   </div>
                   <p style={{ margin: 0, fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>
-                    {result.fertilizer_advisory.bio_fertilizer_advisory.application_instructions}
+                    {tx(result.fertilizer_advisory.bio_fertilizer_advisory.application_instructions)}
                   </p>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-1)' }}>
                     <span className="badge badge-secondary">
-                      FYM / Compost: {result.fertilizer_advisory.bio_fertilizer_advisory.fym_tonnes_required} Tonnes
+                      {t('soilAdvisory.fym', { n: result.fertilizer_advisory.bio_fertilizer_advisory.fym_tonnes_required })}
                     </span>
                     {result.fertilizer_advisory.bio_fertilizer_advisory.recommended_strains.map((strain, stIdx) => (
                       <span key={stIdx} className="badge badge-secondary">
@@ -678,7 +703,7 @@ export const SoilAdvisory = () => {
                 {result.fertilizer_advisory.soil_amendments && result.fertilizer_advisory.soil_amendments.length > 0 && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', paddingTop: 'var(--space-2)', borderTop: '1px solid var(--border-primary)' }}>
                     <div style={{ fontSize: 'var(--text-xs)', fontWeight: 700, textTransform: 'uppercase', color: 'var(--danger-500)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <FiShield /> Corrective Soil Amendments
+                      <FiShield /> {t('soilAdvisory.amendments')}
                     </div>
                     {result.fertilizer_advisory.soil_amendments.map((amend, aIdx) => (
                       <div key={aIdx} style={{
@@ -689,11 +714,11 @@ export const SoilAdvisory = () => {
                         fontSize: 'var(--text-xs)'
                       }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, color: 'var(--danger-500)' }}>
-                          <span>{amend.type}: {amend.material}</span>
+                          <span>{tx(amend.type)}: {amend.material}</span>
                           <span>{amend.dosage}</span>
                         </div>
-                        <div style={{ marginTop: '2px', color: 'var(--text-secondary)' }}>{amend.reason}</div>
-                        <div style={{ marginTop: '2px', color: 'var(--text-tertiary)', fontStyle: 'italic' }}>Method: {amend.application}</div>
+                        <div style={{ marginTop: '2px', color: 'var(--text-secondary)' }}>{tx(amend.reason)}</div>
+                        <div style={{ marginTop: '2px', color: 'var(--text-tertiary)', fontStyle: 'italic' }}>{t('soilAdvisory.method')} {tx(amend.application)}</div>
                       </div>
                     ))}
                   </div>
@@ -703,7 +728,7 @@ export const SoilAdvisory = () => {
           ) : (
             <div className="card" style={{ padding: 'var(--space-8)', textAlign: 'center' }}>
               <RiFlaskLine style={{ fontSize: '2rem', color: 'var(--text-tertiary)', marginBottom: 'var(--space-2)' }} />
-              <div style={{ fontWeight: 600 }}>No Soil Analysis Generated</div>
+              <div style={{ fontWeight: 600 }}>{t('soilAdvisory.noAnalysis')}</div>
             </div>
           )}
         </div>
